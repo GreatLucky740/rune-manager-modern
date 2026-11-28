@@ -16,6 +16,12 @@ using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
 namespace RuneManagerModern {
+  delegate bool EnumWinProc(IntPtr hWnd, IntPtr lParam);
+  [StructLayout(LayoutKind.Sequential)] struct NativeRect{public int Left,Top,Right,Bottom;}
+  sealed class QuietForm:Form{
+    protected override bool ShowWithoutActivation{get{return true;}}
+    protected override CreateParams CreateParams{get{CreateParams cp=base.CreateParams;cp.ExStyle|=0x08000000|0x00000080;return cp;}}
+  }
   sealed class BufferedGrid:DataGridView {
     public BufferedGrid(){DoubleBuffered=true;SetStyle(ControlStyles.OptimizedDoubleBuffer|ControlStyles.AllPaintingInWmPaint|ControlStyles.UserPaint,true);UpdateStyles();}
   }
@@ -126,6 +132,10 @@ namespace RuneManagerModern {
     static bool reportingCrash;
     static void ReportCrash(Exception ex){try{string folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"RuneManagerModern");Directory.CreateDirectory(folder);File.AppendAllText(Path.Combine(folder,"crash.log"),DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")+"\r\n"+(ex==null?"Erreur inconnue":ex.ToString())+"\r\n\r\n");}catch{}if(reportingCrash)return;reportingCrash=true;try{MessageBox.Show(Loc.T("crash",ex==null?"Erreur inconnue":ex.Message),"Rune Manager",MessageBoxButtons.OK,MessageBoxIcon.Error);}catch{}finally{reportingCrash=false;}}
     [STAThread] static void Main(string[] args){
+      Perf.Init(args);
+      // JIT multicoeur : .NET memorise les methodes compilees au demarrage et les precompile en
+      // parallele aux lancements suivants (pas de droits admin requis, fichier a cote de l'exe).
+      try{System.Runtime.ProfileOptimization.SetProfileRoot(AppDomain.CurrentDomain.BaseDirectory);System.Runtime.ProfileOptimization.StartProfile("startup.jitprofile");}catch{}
       if(args.Length>1&&args[0]=="--craft-stock-test"){RuneEngine.Import(args[1]);var violent=RuneEngine.Stocks.Where(x=>x.Type=="Meule"&&x.Set=="Violent"&&x.Stat=="Atk%").OrderByDescending(x=>x.Grade).ToList();Console.WriteLine("STOCK_LINES="+RuneEngine.Stocks.Count+" STOCK_TOTAL="+RuneEngine.Stocks.Sum(x=>x.Amount)+" VIOLENT_ATK="+string.Join(",",violent.Select(x=>"G"+x.Grade+"="+x.Amount).ToArray())+" INVALID="+RuneEngine.Stocks.Count(x=>string.IsNullOrWhiteSpace(x.Set)||string.IsNullOrWhiteSpace(x.Stat)||x.Grade<1||x.Grade>5));return;}
       if(args.Length>2&&args[0]=="--rune-choice-test"){var rows=RuneEngine.Import(args[1]);var choice=RuneEngine.CompareRuneChoice(rows,File.ReadAllText(args[2]));Console.WriteLine(choice==null?"CHOICE_NOT_FOUND":"CHOICES="+choice.Choices.Count+" BEST="+choice.Choices[0].Rune+" POTENTIAL="+choice.Choices[0].Potential.ToString("0.000")+" PRESET="+choice.Choices[0].BestBuild);return;}
       if(args.Length>1&&args[0]=="--self-test"){var sw=Stopwatch.StartNew();var x=RuneEngine.Import(args[1]);var re=x.Where(r=>r.Marker.IndexOf("Reeval",StringComparison.OrdinalIgnoreCase)>=0).OrderByDescending(r=>r.ReevalPriority).ToList();Console.WriteLine("RUNES="+x.Count+" KEEP="+x.Count(r=>r.Action=="Keep")+" PWR="+x.Count(r=>r.Action=="Pwr up")+" SELL="+x.Count(r=>r.Action=="Sell")+" RETAINED="+x.Count(r=>r.Action!="Sell")+" THRESHOLD="+RuneEngine.SeuilApres12.ToString("0.000")+" BLUE_ERRORS="+x.Count(r=>r.Grade<=3&&r.Marker.IndexOf("Deck",StringComparison.OrdinalIgnoreCase)<0&&r.Action!="Sell")+" DECK_SELL_ERRORS="+x.Count(r=>r.Marker.IndexOf("Deck",StringComparison.OrdinalIgnoreCase)>=0&&r.Action=="Sell")+" REEVAL="+re.Count+" REAPP_NORMAL="+RuneEngine.ReappNormal+" REAPP_ANCIENT="+RuneEngine.ReappAncient+" REEVAL_TOP="+(re.Count>0?re[0].ReevalPriority:0)+" STOCK_LIGNES="+RuneEngine.Stocks.Count+" STOCK_TOTAL="+RuneEngine.Stocks.Sum(s=>s.Amount)+" MS="+sw.ElapsedMilliseconds);return;}
@@ -140,8 +150,8 @@ namespace RuneManagerModern {
       if(args.Length>2&&args[0]=="--worldboss-skill-debug"){var x=WorldBossOptimizer.Analyze(args[1],args[2]);foreach(var r in x.SkillRecommendations)Console.WriteLine(r.Copy+" "+r.Monster+" LV="+r.CurrentLevel+" SK="+r.Current+"/"+r.Maximum+" MAX="+r.MaximumScore.ToString("0.0")+" TEAM="+r.InCurrentTeam+" REASON="+r.Reason);return;}
       if(args.Length>2&&args[0]=="--rta-test"){var owned=RtaData.Owned(args[1],args[2]);var season=RtaData.LoadSeason(args[2]);var top=season.Where(x=>owned.ContainsKey(x.Id)).OrderByDescending(x=>x.Played).FirstOrDefault();Console.WriteLine("RTA="+season.Count+" OWNED="+owned.Count+" TOP="+(top==null?"aucun":top.Name+"/"+(top.WinRate*100).ToString("0.00")+"%")+" PAIRS="+(top==null?0:RtaData.LoadPairs(top.Id).Count));return;}
       if(args.Length>2&&args[0]=="--rta-build-test"){var season=RtaData.LoadSeason(args[2]);var rows=RtaBuildOptimizer.BuildForTest(args[1],args[2],season);foreach(var r in rows)Console.WriteLine(r.Turn+" "+r.Tier+" "+r.Monster+" | "+r.Meta+" | "+r.Focus+" | "+r.Sets+" | "+r.Runes+" | "+r.Artifacts);return;}
-      try{Accel.Warmup();Process.GetCurrentProcess().PriorityClass=ProcessPriorityClass.AboveNormal;int workers,ports;System.Threading.ThreadPool.GetMinThreads(out workers,out ports);System.Threading.ThreadPool.SetMinThreads(Math.Max(workers,Math.Max(Environment.ProcessorCount,Accel.Workers)),ports);}catch{}
-      Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);Application.ThreadException+=(s,e)=>ReportCrash(e.Exception);AppDomain.CurrentDomain.UnhandledException+=(s,e)=>ReportCrash(e.ExceptionObject as Exception);Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);Application.Run(new MainForm());
+      try{new System.Threading.Thread(Accel.Warmup){IsBackground=true,Name="d3d-warmup"}.Start();Process.GetCurrentProcess().PriorityClass=ProcessPriorityClass.AboveNormal;int workers,ports;System.Threading.ThreadPool.GetMinThreads(out workers,out ports);System.Threading.ThreadPool.SetMinThreads(Math.Max(workers,Math.Max(Environment.ProcessorCount,Accel.Workers)),ports);}catch{}
+      Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);Application.ThreadException+=(s,e)=>ReportCrash(e.Exception);AppDomain.CurrentDomain.UnhandledException+=(s,e)=>ReportCrash(e.ExceptionObject as Exception);Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);Perf.HookClicks();Perf.Mark("avant new MainForm");MainForm mf;using(Perf.T("MainForm() total"))mf=new MainForm();Perf.Mark("MainForm construite");if(args.Contains("--perf-bench"))mf.perfBench=true;Application.Run(mf);
     }
   }
   sealed partial class MainForm:Form {
@@ -151,8 +161,8 @@ namespace RuneManagerModern {
     // affiche un compte > 0, revient a l'orange normal sinon. NormalActionBorder =
     // meme orange que les autres boutons "outils/fonction".
     readonly Color RedAlertBorder=Color.FromArgb(218,70,62), NormalActionBorder=Color.FromArgb(255,170,40);
-    const int AppBuild=37;
-    const string AppVersion="1.20";
+const int AppBuild=71;
+const string AppVersion="1.40";
     void SetActionBorder(Button b,bool active){SetActionBorder(b,null,active);}
     // Le cadre du badge suit la meme couleur que le contour du bouton ou il se trouve
     // (rouge si action a faire, orange sinon) au lieu d'une couleur fixe independante.
@@ -174,11 +184,20 @@ namespace RuneManagerModern {
     static readonly Color CroquisOrange=Color.FromArgb(255,170,40),CroquisViolet=Color.FromArgb(150,90,230),CroquisBlue=Color.FromArgb(20,184,210);
     Point[] shineOuterPts,shineInnerPts; float[] shineOuterAng,shineInnerAng; int shineMapW,shineMapH;
     readonly HashSet<long> hiddenUpgradeIds=new HashSet<long>(); readonly HashSet<int> hiddenSkillTargetIds=new HashSet<int>();
-    readonly List<FileSystemWatcher> jsonWatchers=new List<FileSystemWatcher>(); readonly Timer jsonDebounce=new Timer(),jsonPollTimer=new Timer(),liveLogTimer=new Timer(),worldBossTimer=new Timer(),ancientShineTimer=new Timer(),updateCheckTimer=new Timer(),resizeDebounce=new Timer(); float ancientPulseT; Font runeLvFont; string pendingJson="",liveLogPath="",liveLogPending="",jsonPollPath=""; DateTime lastAutoImport=DateTime.MinValue,liveLogStableSince=DateTime.MinValue; long liveLogOffset=0,liveLogObservedLength=-1,lastImportLength=0,jsonPollSize=-1; Action liveStockRefresh;
-    List<RuneRow> all=new List<RuneRow>(); List<SkillUpGroup> skillGroups=new List<SkillUpGroup>(); List<SkillUpFamily> skillFamilies=new List<SkillUpFamily>(); int skillGroupsRevision,worldBossRevision; readonly List<string> liveSavedEvents=new List<string>(); readonly List<WorldBossChangeRow> worldBossChanges=new List<WorldBossChangeRow>(); string currentFile="",viewMode="normal",worldBossCalculatedFile=""; bool potentialDesc=true,liveAwaitingResponse=false,liveAwaitingRequest=false,liveRequestEquipment=false,liveRequestSkill=false,liveRequestCraft=false,showHiddenSkillTargets=false,worldBossCalculating=false; Button worldBossButton,retentionButton,rtaButton,codesButton,improveButton,skillButton,reevalButton,refinementButton,spdRankButton,importButton,potButton,obtButton,presetButton,coefficientButton,autoKeepButton,rulesButton; Panel row2Divider,row1Divider,topBar; Label titleLabel; ComboBox langCombo; PictureBox paypalButton,discordButton,twitchButton; Button updateButton; Label versionLabel; readonly ToolTip reappNormalTip=new ToolTip(),reappAncientTip=new ToolTip(),refinementTip=new ToolTip(),paypalTip=new ToolTip(),discordTip=new ToolTip(),twitchTip=new ToolTip(),searchTip=new ToolTip(),updateTip=new ToolTip(); bool applyingLang; const int Row2Gap=8; const string PaypalDonateUrl="https://www.paypal.me/greatlucky"; const string DiscordInviteUrl="https://discord.gg/YGEt9eNKuH"; const string TwitchUrl="https://www.twitch.tv/imgreatlucky"; const string UpdateManifestUrl="https://api.github.com/repos/GreatLucky740/rune-manager-modern/contents/tools/update.json"; string pendingUpdateUrl="",pendingUpdateVersion=""; string[] pendingUpdateNotes=new string[0]; bool updateAvailable,updateCheckBusy,codesRefreshBusy; WorldBossResult worldBossLatest,worldBossSeen;
+    readonly List<FileSystemWatcher> jsonWatchers=new List<FileSystemWatcher>(),logWatchers=new List<FileSystemWatcher>(); readonly Timer jsonDebounce=new Timer(),jsonPollTimer=new Timer(),liveLogTimer=new Timer(),worldBossTimer=new Timer(),ancientShineTimer=new Timer(),updateCheckTimer=new Timer(),resizeDebounce=new Timer(),searchDebounce=new Timer{Interval=120}; float ancientPulseT; Font runeLvFont; string pendingJson="",liveLogPath="",liveLogPending="",jsonPollPath=""; DateTime lastAutoImport=DateTime.MinValue,liveLogStableSince=DateTime.MinValue; long liveLogOffset=0,liveLogObservedLength=-1,lastImportLength=0,jsonPollSize=-1; Action liveStockRefresh;
+    List<RuneRow> all=new List<RuneRow>(); List<SkillUpGroup> skillGroups=new List<SkillUpGroup>(); List<SkillUpFamily> skillFamilies=new List<SkillUpFamily>(); int skillGroupsRevision,worldBossRevision; readonly List<string> liveSavedEvents=new List<string>(); readonly List<WorldBossChangeRow> worldBossChanges=new List<WorldBossChangeRow>(); string currentFile="",viewMode="normal",worldBossCalculatedFile=""; bool potentialDesc=true,liveAwaitingResponse=false,liveAwaitingRequest=false,liveRequestEquipment=false,liveRequestSkill=false,liveRequestCraft=false,showHiddenSkillTargets=false,worldBossCalculating=false; Button worldBossButton,retentionButton,rtaButton,pvpButton,cairosButton,codesButton,improveButton,skillButton,reevalButton,refinementButton,spdRankButton,moyButton,importButton,potButton,obtButton,presetButton,coefficientButton,autoKeepButton,autoReevalButton,quotaButton,rulesButton; Panel row2Divider,row1Divider,topBar; Label titleLabel; ComboBox langCombo; PictureBox paypalButton,discordButton,twitchButton; Button updateButton; Label versionLabel; readonly ToolTip reappNormalTip=new ToolTip(),reappAncientTip=new ToolTip(),refinementTip=new ToolTip(),paypalTip=new ToolTip(),discordTip=new ToolTip(),twitchTip=new ToolTip(),searchTip=new ToolTip(),updateTip=new ToolTip(); bool applyingLang; const int Row2Gap=8; const string PaypalDonateUrl="https://www.paypal.me/greatlucky"; const string DiscordInviteUrl="https://discord.gg/YGEt9eNKuH"; const string TwitchUrl="https://www.twitch.tv/imgreatlucky"; const string UpdateManifestUrl="https://api.github.com/repos/GreatLucky740/rune-manager-modern/contents/tools/update.json"; string pendingUpdateUrl="",pendingUpdateVersion=""; string[] pendingUpdateNotes=new string[0]; bool updateAvailable,updateCheckBusy,codesRefreshBusy; WorldBossResult worldBossLatest,worldBossSeen;
     Action codesWindowFill; bool toolbarLayoutBusy;
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hWnd);
     [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr hWnd,int nCmdShow);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hWnd,IntPtr hWndInsertAfter,int x,int y,int cx,int cy,uint flags);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hWnd,out uint pid);
+    [DllImport("user32.dll")] static extern bool EnumWindows(EnumWinProc lpEnumFunc,IntPtr lParam);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hWnd);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr hWnd,StringBuilder lpString,int nMaxCount);
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hWnd,out NativeRect lpRect);
+    [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr hWnd,int nIndex);
+    [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr hWnd,int nIndex,int dwNewLong);
     [DllImport("user32.dll")] static extern void keybd_event(byte bVk,byte bScan,uint dwFlags,UIntPtr dwExtraInfo);
     [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr hdc);
     [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr hdc);
@@ -208,9 +227,9 @@ namespace RuneManagerModern {
     string CraftPotentialSavePath {get{return Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"potential-gemmes-meules-v2.tsv");}}
     string SpdBestSavePath {get{return Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"spd-record-vu.tsv");}}
     string RuneChoiceSeenSavePath {get{return Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"choix-rune-vus.tsv");}}
-    Form runeChoiceForm,reappDecisionForm,refineDecisionForm;
+    Form runeChoiceForm,reappDecisionForm,refineDecisionForm,hammerDecisionForm; RuneCardBoard runeCards,hammerCards; Button cardModeButton; bool runeCardMode=true; Label hammerTitle; DataGridView hammerGrid; readonly List<long> hammerShownIds=new List<long>(); List<long> hammerSlotOrder; readonly Dictionary<long,RuneRow> hammerSeen=new Dictionary<long,RuneRow>(); readonly List<RuneRow> hammerBoundRows=new List<RuneRow>(); bool hammerPosSaved; Point hammerWindowPos;
     Dictionary<string,double> spdSeenBest=new Dictionary<string,double>(StringComparer.OrdinalIgnoreCase);
-    public MainForm(){ancientGifHandler=OnAncientGifFrame;LoadRetentionSetting();LoadEngineSettings();SaveEngineSettings();LoadSpdSeenBest();LoadRuneChoiceSeen();RuneEngine.RuneChoiceDetected+=ShowRuneChoiceDecision;Text=Loc.T("app_title");Icon=LoadAppIcon();WindowState=FormWindowState.Maximized;MinimumSize=ToolbarMinSize();BackColor=Bg;ForeColor=Color.White;Font=new Font("Segoe UI",10);KeyPreview=true;FormClosing+=ClosingWithSave;BuildUi();InstallRuneEnhancements();}
+    public MainForm(){Perf.Mark("ctor: debut corps (apres init. des champs)");ancientGifHandler=OnAncientGifFrame;using(Perf.T("ctor: reglages")){LoadRetentionSetting();LoadEngineSettings();RuneEngine.SeedAutoRiseFromQuota();SaveEngineSettings();LoadSpdSeenBest();LoadRuneChoiceSeen();}RuneEngine.RuneChoiceDetected+=ShowRuneChoiceDecision;Text=Loc.T("app_title");using(Perf.T("ctor: icone"))Icon=LoadAppIcon();WindowState=FormWindowState.Maximized;MinimumSize=ToolbarMinSize();BackColor=Bg;ForeColor=Color.White;Font=new Font("Segoe UI",10);KeyPreview=true;FormClosing+=ClosingWithSave;using(Perf.T("ctor: BuildUi"))BuildUi();using(Perf.T("ctor: InstallRuneEnhancements"))InstallRuneEnhancements();}
     static Size ToolbarMinSize(){
       int mw=640,mh=420;
       try{
@@ -222,7 +241,7 @@ namespace RuneManagerModern {
     }
     Icon LoadAppIcon(){try{string p=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"assets","app_icon.ico");if(File.Exists(p))return new Icon(p,256,256);}catch{}return SystemIcons.Application;}
     void BuildUi(){
-      BuildShell();
+      using(Perf.T("BuildUi: BuildShell"))BuildShell();
       titleLabel=new Label{Text="RUNE MANAGER",ForeColor=Cyan,Font=new Font("Segoe UI Semibold",15),AutoSize=false,Size=new Size(228,26),Location=new Point(14,10),TextAlign=ContentAlignment.MiddleLeft};navHeader.Controls.Add(titleLabel);
       Color LegendaryOrange=Color.FromArgb(255,170,40),EpicPurple=Color.FromArgb(150,90,230);
       Color OutilsColor=EpicPurple,FonctionColor=LegendaryOrange,SeuilColor=LegendaryOrange;
@@ -239,35 +258,42 @@ namespace RuneManagerModern {
       twitchButton=new PictureBox{Size=new Size(32,32),SizeMode=PictureBoxSizeMode.Zoom,Image=LoadTwitchIcon(),Cursor=Cursors.Hand,BackColor=Color.Transparent};twitchButton.Click+=(s,e)=>OpenTwitchChannel();twitchTip.SetToolTip(twitchButton,Loc.T("tip_twitch"));navFooter.Controls.Add(twitchButton);
       updateButton=NavItem(Loc.T("update_check_btn"),Cyan);updateButton.Click+=(s,e)=>{if(updateAvailable)ShowUpdateDialog();else StartUpdateCheck(true);};navFooter.Controls.Add(updateButton);ConfigureCountBadge(updateBadge,3,3,Cyan);updateBadge.Click+=(s,e)=>{if(updateAvailable)ShowUpdateDialog();else StartUpdateCheck(true);};updateButton.Controls.Add(updateBadge);updateBadge.BringToFront();updateTip.SetToolTip(updateButton,Loc.T("tip_update_check"));updateTip.SetToolTip(updateBadge,Loc.T("tip_update_check"));
       versionLabel=new Label{AutoSize=true,Text="v"+AppVersion,ForeColor=Color.FromArgb(150,170,185),Font=new Font("Segoe UI",8f),TextAlign=ContentAlignment.TopCenter};navFooter.Controls.Add(versionLabel);
-      search.SetBounds(12,10,220,32);search.BackColor=Bg;search.ForeColor=Color.White;search.BorderStyle=BorderStyle.FixedSingle;search.TextChanged+=(s,e)=>{RefreshSearchHint();RefreshGrid();};filterBar.Controls.Add(search);
+      search.SetBounds(12,10,220,32);search.BackColor=Bg;search.ForeColor=Color.White;search.BorderStyle=BorderStyle.FixedSingle;search.TextChanged+=(s,e)=>{RefreshSearchHint();searchDebounce.Stop();searchDebounce.Start();};searchDebounce.Tick+=(s,e)=>{searchDebounce.Stop();RefreshGrid();};filterBar.Controls.Add(search);
       searchHint.AutoSize=false;searchHint.BackColor=Bg;searchHint.ForeColor=Color.FromArgb(130,150,165);searchHint.TextAlign=ContentAlignment.MiddleLeft;searchHint.Cursor=Cursors.IBeam;searchHint.Click+=(s,e)=>search.Focus();filterBar.Controls.Add(searchHint);RefreshSearchHint();searchTip.SetToolTip(search,Loc.T("search_tip"));searchTip.SetToolTip(searchHint,Loc.T("search_tip"));
-      int cx=240;AddCombo(filterBar,set,cx,Loc.T("filter_all_sets"));cx+=150;AddCombo(filterBar,slot,cx,Loc.T("filter_all_slots"));cx+=150;AddCombo(filterBar,action,cx,Loc.T("filter_all_actions"));cx+=150;AddCombo(filterBar,build,cx,Loc.T("filter_all_presets"));cx+=150;AddCombo(filterBar,runeType,cx,Loc.T("filter_all_runes"));runeType.Items.Add(Loc.T("filter_normal"));runeType.Items.Add(Loc.T("filter_ancient"));
+      int cx=240;AddCombo(filterBar,set,cx,Loc.T("filter_all_sets"));cx+=150;AddCombo(filterBar,slot,cx,Loc.T("filter_all_slots"));cx+=150;AddCombo(filterBar,action,cx,Loc.T("filter_all_actions"));cx+=150;AddCombo(filterBar,build,cx,Loc.T("filter_all_presets"));cx+=150;AddCombo(filterBar,runeType,cx,Loc.T("filter_all_runes"));runeType.Items.Add(Loc.T("filter_normal"));runeType.Items.Add(Loc.T("filter_ancient"));runeType.Items.Add(Loc.T("filter_decks"));
       counters.AutoSize=true;counters.MinimumSize=new Size(0,32);counters.ForeColor=Color.Gainsboro;counters.Font=new Font("Segoe UI Semibold",9.5f);counters.TextAlign=ContentAlignment.MiddleLeft;counters.BackColor=Color.Transparent;counters.UseCompatibleTextRendering=true;filterBar.Controls.Add(counters);
+      cardModeButton=new Button{Text=Loc.T(runeCardMode?"list_view":"card_view"),FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(26,70,83),ForeColor=Color.White,Font=new Font("Segoe UI Semibold",9f),Cursor=Cursors.Hand};
+      cardModeButton.FlatAppearance.BorderSize=0;cardModeButton.Click+=(s,e)=>{runeCardMode=!runeCardMode;ApplyRuneCardMode();SaveEngineSettings();};filterBar.Controls.Add(cardModeButton);
       navSortLbl=NavSection("nav_sort");navFlow.Controls.Add(navSortLbl);
-      potButton=NavItem(Loc.T("sort_potential"),LegendaryOrange);potButton.Click+=(s,e)=>{ShowRuneList();viewMode="potential";potentialDesc=true;RefreshGrid();status.Text=Loc.T("status_potential",RuneEngine.SeuilApres12.ToString("0.###"));PaintNavSelection();};navFlow.Controls.Add(potButton);
+      potButton=NavItem(Loc.T("sort_potential"),LegendaryOrange);potButton.Click+=(s,e)=>{ShowRuneList();viewMode="potential";potentialDesc=true;RefreshGrid();status.Text=Loc.T("status_potential");PaintNavSelection();};navFlow.Controls.Add(potButton);
       obtButton=NavItem(Loc.T("sort_obtained"),LegendaryOrange);obtButton.Click+=(s,e)=>{ShowRuneList();SortObtained();PaintNavSelection();};navFlow.Controls.Add(obtButton);
-      improveButton=NavItem(Loc.T("sort_upgrade"),LegendaryOrange);improveButton.Click+=(s,e)=>{ShowRuneList();viewMode="upgrade";potentialDesc=true;RefreshGrid();status.Text=Loc.T("status_upgrade",RuneEngine.SeuilApres12.ToString("0.###"));PaintNavSelection();};navFlow.Controls.Add(improveButton);ConfigureCountBadge(improveBadge,5,6,NormalActionBorder);improveBadge.Click+=(s,e)=>improveButton.PerformClick();improveButton.Controls.Add(improveBadge);improveBadge.BringToFront();
+      improveButton=NavItem(Loc.T("sort_upgrade"),LegendaryOrange);improveButton.Click+=(s,e)=>{ShowRuneList();viewMode="upgrade";potentialDesc=true;RefreshGrid();status.Text=Loc.T("status_upgrade");PaintNavSelection();};navFlow.Controls.Add(improveButton);ConfigureCountBadge(improveBadge,5,6,NormalActionBorder);improveBadge.Click+=(s,e)=>improveButton.PerformClick();improveButton.Controls.Add(improveBadge);improveBadge.BringToFront();
       reevalButton=NavItem(Loc.T("sort_reeval"),LegendaryOrange);reevalButton.Click+=(s,e)=>{ShowRuneList();SortReeval();PaintNavSelection();};navFlow.Controls.Add(reevalButton);ConfigureReappBadge(reappNormalBadge,4,5,"reappraisal-stone.png",Loc.T("tip_reapp_n"));ConfigureReappBadge(reappAncientBadge,70,5,"ancient-reappraisal-stone.png",Loc.T("tip_reapp_a"));reappNormalBadge.Click+=(s,e)=>SortReeval();reappAncientBadge.Click+=(s,e)=>SortReeval();reevalButton.Controls.Add(reappNormalBadge);reevalButton.Controls.Add(reappAncientBadge);reappNormalBadge.BringToFront();reappAncientBadge.BringToFront();
       refinementButton=NavItem(Loc.T("sort_refinement"),LegendaryOrange);refinementButton.Click+=(s,e)=>{ShowRuneList();viewMode="refinement";potentialDesc=true;RefreshGrid();status.Text=Loc.T("status_refinement");PaintNavSelection();};navFlow.Controls.Add(refinementButton);ConfigureRefinementBadge(refinementBadge,2,5);refinementBadge.Click+=(s,e)=>refinementButton.PerformClick();refinementButton.Controls.Add(refinementBadge);refinementBadge.BringToFront();
       navToolsLbl=NavSection("nav_tools");navFlow.Controls.Add(navToolsLbl);
       presetButton=NavItem(Loc.T("preset"),OutilsColor);presetButton.Click+=(s,e)=>ShowPresets();navFlow.Controls.Add(presetButton);
       coefficientButton=NavItem(Loc.T("coefficient"),OutilsColor);coefficientButton.Click+=(s,e)=>ShowCoefficients();navFlow.Controls.Add(coefficientButton);
       autoKeepButton=NavItem(Loc.T("autokeep"),OutilsColor);autoKeepButton.Click+=(s,e)=>ShowAutoKeepSettings();navFlow.Controls.Add(autoKeepButton);
+      autoReevalButton=NavItem(Loc.T("autoreeval"),OutilsColor);autoReevalButton.Click+=(s,e)=>ShowAutoReevalSettings();navFlow.Controls.Add(autoReevalButton);
+      quotaButton=NavItem(Loc.T("quota"),OutilsColor);quotaButton.Click+=(s,e)=>ShowSlotQuota();navFlow.Controls.Add(quotaButton);
       spdRankButton=NavItem(Loc.T("spd_rank"),OutilsColor);spdRankButton.Click+=(s,e)=>ShowSpdRanking();navFlow.Controls.Add(spdRankButton);ConfigureCountBadge(spdRankBadge,5,6,CroquisViolet);spdRankBadge.Click+=(s,e)=>spdRankButton.PerformClick();spdRankButton.Controls.Add(spdRankBadge);spdRankBadge.BringToFront();
+      moyButton=NavItem(Loc.T("moy"),OutilsColor);moyButton.Click+=(s,e)=>ShowKeepAverage();navFlow.Controls.Add(moyButton);
       rulesButton=NavItem(Loc.T("rules"),OutilsColor);rulesButton.Click+=(s,e)=>ShowScoreRules();
       navAppLbl=NavSection("nav_app");navFlow.Controls.Add(navAppLbl);
       worldBossButton=NavItem("WORLD BOSS MAX",FonctionColor);worldBossButton.Click+=(s,e)=>ShowWorldBoss();ConfigureCountBadge(worldBossBadge,7,1,NormalActionBorder);worldBossBadge.Text="0";worldBossBadge.Visible=false;worldBossBadge.Click+=(s,e)=>ShowWorldBoss();worldBossButton.Controls.Add(worldBossBadge);worldBossBadge.BringToFront();
       skillButton=NavItem(Loc.T("skillup"),FonctionColor);skillButton.Click+=(s,e)=>ShowSkillUps();navFlow.Controls.Add(skillButton);ConfigureCountBadge(skillBadge,5,6,NormalActionBorder);skillBadge.Click+=(s,e)=>skillButton.PerformClick();skillButton.Controls.Add(skillBadge);skillBadge.BringToFront();
       rtaButton=NavItem(Loc.T("rta"),FonctionColor);rtaButton.Click+=(s,e)=>ShowRtaAdvisor();navFlow.Controls.Add(rtaButton);
+      pvpButton=NavItem(Loc.T("pvp"),FonctionColor);pvpButton.Click+=(s,e)=>ShowPvpTeams();navFlow.Controls.Add(pvpButton);
+      cairosButton=NavItem(Loc.T("cairos"),FonctionColor);cairosButton.Click+=(s,e)=>ShowCairosTeams();navFlow.Controls.Add(cairosButton);
       codesButton=NavItem(Loc.T("codes"),FonctionColor);codesButton.Click+=(s,e)=>ShowGameCodes();navFlow.Controls.Add(codesButton);ConfigureCountBadge(codesBadge,5,6,NormalActionBorder);codesBadge.Click+=(s,e)=>codesButton.PerformClick();codesButton.Controls.Add(codesBadge);codesBadge.BringToFront();
       navKeepLbl=NavSection("nav_keep");navFlow.Controls.Add(navKeepLbl);
       retentionButton=NavItem("",SeuilColor);retentionButton.Click+=(s,e)=>ShowRetentionSettings();navFlow.Controls.Add(retentionButton);RefreshRetentionButton();
       row1Divider=new Panel();row2Divider=new Panel();
       status.ForeColor=Color.Silver;
-      grid.Dock=DockStyle.Fill;grid.BackgroundColor=Grid;grid.BorderStyle=BorderStyle.None;grid.GridColor=Color.Black;grid.CellBorderStyle=DataGridViewCellBorderStyle.Single;grid.RowHeadersVisible=false;grid.AllowUserToAddRows=false;grid.AllowUserToDeleteRows=false;grid.ReadOnly=true;grid.MultiSelect=false;grid.SelectionMode=DataGridViewSelectionMode.CellSelect;grid.AutoSizeRowsMode=DataGridViewAutoSizeRowsMode.None;grid.RowTemplate.Height=56;grid.EnableHeadersVisualStyles=false;grid.ColumnHeadersHeight=44;grid.ColumnHeadersHeightSizeMode=DataGridViewColumnHeadersHeightSizeMode.DisableResizing;grid.ColumnHeadersDefaultCellStyle=new DataGridViewCellStyle{BackColor=Teal,ForeColor=Color.White,Font=new Font("Segoe UI Semibold",12),SelectionBackColor=Teal};grid.DefaultCellStyle=new DataGridViewCellStyle{BackColor=Grid,ForeColor=Color.White,Font=new Font("Segoe UI",12),SelectionBackColor=Color.FromArgb(26,70,83),SelectionForeColor=Color.White,Padding=new Padding(2,0,2,0)};grid.CellFormatting+=FormatCell;grid.CellPainting+=PaintCraftBorder;grid.KeyDown+=GridKeyDown;grid.CellMouseDown+=GridMouseDown;grid.CellToolTipTextNeeded+=(s,e)=>{if(e.RowIndex>=0){var r=grid.Rows[e.RowIndex].DataBoundItem as RuneRow;if(r!=null&&e.ColumnIndex==0)e.ToolTipText=r.Rune;}};
-      AddColumns();jsonDebounce.Interval=1200;jsonDebounce.Tick+=(s,e)=>ImportPendingJson();jsonPollTimer.Interval=1500;jsonPollTimer.Tick+=(s,e)=>PollJsonExports();liveLogTimer.Interval=500;liveLogTimer.Tick+=(s,e)=>ReadLiveLog();worldBossTimer.Interval=700;worldBossTimer.Tick+=(s,e)=>{worldBossTimer.Stop();StartWorldBossRealtimeCalculation();};ancientShineTimer.Interval=90;ancientShineTimer.Tick+=(s,e)=>TickAncientShine();resizeDebounce.Interval=80;resizeDebounce.Tick+=(s,e)=>{resizeDebounce.Stop();LayoutToolbar();FitColumns();};Shown+=(s,e)=>{LayoutToolbar();TryAutoLoad();LoadWorldBossOrderEvents();LoadWorldBossRealOrder();StartJsonWatcher();StartLiveLog();ancientShineTimer.Start();StartUpdateCheck(false);StartGameCodesRefresh();if(!updateCheckTimer.Enabled){updateCheckTimer.Interval=600000;updateCheckTimer.Tick+=(t,ev)=>{StartUpdateCheck(false);StartGameCodesRefresh();};updateCheckTimer.Start();}};      Resize+=(s,e)=>{resizeDebounce.Stop();resizeDebounce.Start();};
-      InitNavAutoHide();
-      ApplyLanguage();
+      grid.Dock=DockStyle.Fill;grid.BackgroundColor=Grid;grid.BorderStyle=BorderStyle.None;grid.GridColor=Color.Black;grid.CellBorderStyle=DataGridViewCellBorderStyle.Single;grid.RowHeadersVisible=false;grid.AllowUserToAddRows=false;grid.AllowUserToDeleteRows=false;grid.ReadOnly=true;grid.MultiSelect=false;grid.SelectionMode=DataGridViewSelectionMode.CellSelect;grid.AutoSizeRowsMode=DataGridViewAutoSizeRowsMode.None;grid.RowTemplate.Height=56;grid.EnableHeadersVisualStyles=false;grid.ColumnHeadersHeight=44;grid.ColumnHeadersHeightSizeMode=DataGridViewColumnHeadersHeightSizeMode.DisableResizing;grid.ColumnHeadersDefaultCellStyle=new DataGridViewCellStyle{BackColor=Teal,ForeColor=Color.White,Font=new Font("Segoe UI Semibold",12),SelectionBackColor=Teal};grid.DefaultCellStyle=new DataGridViewCellStyle{BackColor=Grid,ForeColor=Color.White,Font=new Font("Segoe UI",12),SelectionBackColor=Color.FromArgb(26,70,83),SelectionForeColor=Color.White,Padding=new Padding(2,0,2,0)};grid.CellFormatting+=FormatCell;grid.CellPainting+=PaintCraftBorder;grid.KeyDown+=GridKeyDown;grid.CellMouseDown+=GridMouseDown;grid.CellToolTipTextNeeded+=(s,e)=>{if(e.RowIndex>=0){var r=grid.Rows[e.RowIndex].DataBoundItem as RuneRow;if(r!=null&&e.ColumnIndex>=0&&e.ColumnIndex<grid.Columns.Count&&grid.Columns[e.ColumnIndex].Name=="Rune")e.ToolTipText=r.Rune;}};
+      using(Perf.T("BuildUi: AddColumns"))AddColumns();jsonDebounce.Interval=1200;jsonDebounce.Tick+=(s,e)=>ImportPendingJson();jsonPollTimer.Interval=1500;jsonPollTimer.Tick+=(s,e)=>PollJsonExports();liveLogTimer.Interval=500;liveLogTimer.Tick+=(s,e)=>ReadLiveLog();worldBossTimer.Interval=700;worldBossTimer.Tick+=(s,e)=>{worldBossTimer.Stop();StartWorldBossRealtimeCalculation();};ancientShineTimer.Interval=90;ancientShineTimer.Tick+=(s,e)=>TickAncientShine();resizeDebounce.Interval=80;resizeDebounce.Tick+=(s,e)=>{resizeDebounce.Stop();LayoutToolbar();FitColumns();};Shown+=(s,e)=>{Perf.Mark("Shown");using(Perf.T("Shown: LayoutToolbar"))LayoutToolbar();using(Perf.T("Shown: TryAutoLoad"))TryAutoLoad();using(Perf.T("Shown: WorldBoss events"))LoadWorldBossOrderEvents();using(Perf.T("Shown: WorldBoss real order"))LoadWorldBossRealOrder();using(Perf.T("Shown: StartJsonWatcher"))StartJsonWatcher();using(Perf.T("Shown: StartLiveLog"))StartLiveLog();ancientShineTimer.Start();using(Perf.T("Shown: StartUpdateCheck"))StartUpdateCheck(false);using(Perf.T("Shown: StartGameCodesRefresh"))StartGameCodesRefresh();PerfAfterShown();if(!updateCheckTimer.Enabled){updateCheckTimer.Interval=600000;updateCheckTimer.Tick+=(t,ev)=>{StartUpdateCheck(false);StartGameCodesRefresh();};updateCheckTimer.Start();}};      Resize+=(s,e)=>{resizeDebounce.Stop();resizeDebounce.Start();};grid.Resize+=(s,e)=>{if(runeCardMode||grid==null||!grid.Visible||grid.ClientSize.Width<80)return;resizeDebounce.Stop();resizeDebounce.Start();};
+      using(Perf.T("BuildUi: InitNavAutoHide"))InitNavAutoHide();
+      using(Perf.T("BuildUi: ApplyLanguage"))ApplyLanguage();
     }
     void PlaceLangCombo(){
       if(navFooter==null)return;
@@ -435,7 +461,17 @@ namespace RuneManagerModern {
       try{if(File.Exists(p)){using(var fs=new FileStream(p,FileMode.Open,FileAccess.Read))using(var img=Image.FromStream(fs))return new Bitmap(img);}}catch{}
       return null;
     }
+    // Les listes de filtres changent d'index pendant ApplyLanguage, ce qui relancait RefreshGrid
+    // plusieurs fois : on regroupe en un seul rafraichissement a la fin. (Ce premier
+    // rafraichissement est necessaire : FitColumns en depend.)
     void ApplyLanguage(){
+      bool outer=fillingFilters;fillingFilters=true;if(!outer)filterRefreshWanted=false;
+      try{ApplyLanguageCore();}finally{fillingFilters=outer;}
+      if(outer)return;
+      if(filterRefreshWanted)RefreshGrid();
+      filterRefreshWanted=false;
+    }
+    void ApplyLanguageCore(){
       applyingLang=true;
       Text=Loc.T("app_title");
       if(importButton!=null)importButton.Text=Loc.T("import_json");
@@ -447,11 +483,16 @@ namespace RuneManagerModern {
       if(presetButton!=null)presetButton.Text=Loc.T("preset");
       if(coefficientButton!=null)coefficientButton.Text=Loc.T("coefficient");
       if(autoKeepButton!=null)autoKeepButton.Text=Loc.T("autokeep");
+      if(autoReevalButton!=null)autoReevalButton.Text=Loc.T("autoreeval");
+      if(quotaButton!=null)quotaButton.Text=Loc.T("quota");
       if(rulesButton!=null)rulesButton.Text=Loc.T("rules");
       if(skillButton!=null)skillButton.Text=Loc.T("skillup");
       if(codesButton!=null)codesButton.Text=Loc.T("codes");
       if(spdRankButton!=null)spdRankButton.Text=Loc.T("spd_rank");
       RefreshRtaSavedStatus(currentFile);
+      if(pvpButton!=null)pvpButton.Text=Loc.T("pvp");
+      if(cairosButton!=null)cairosButton.Text=Loc.T("cairos");
+      if(moyButton!=null)moyButton.Text=Loc.T("moy");
       reappNormalTip.SetToolTip(reappNormalBadge,Loc.T("tip_reapp_n"));
       reappAncientTip.SetToolTip(reappAncientBadge,Loc.T("tip_reapp_a"));
       refinementTip.SetToolTip(refinementBadge,Loc.T("tip_refine"));
@@ -471,8 +512,10 @@ namespace RuneManagerModern {
       RefreshFilterLabels();
       ApplyColumnHeaders();
       RefreshRetentionButton();
+      ApplyRuneCardMode();
       LayoutToolbar();
       if(all.Count>0){RuneEngine.Calculate(all);FillFilters();if(viewMode=="obtained")SortObtained();else if(viewMode=="reeval")SortReeval();else RefreshGrid();}
+      RefreshOpenTour();
       applyingLang=false;
     }
     void RefreshSearchHint(){
@@ -505,7 +548,9 @@ namespace RuneManagerModern {
       int pad=12,gap=8,filterH=32;
       int avail=filterBar.ClientSize.Width;
       if(avail<200)avail=Math.Max(ClientSize.Width-(navPinned?NavFullW:NavRailW),600);
-      int maxRight=Math.Max(280,avail-pad);
+      int reserve=cardModeButton==null?0:100;
+      int maxRight=Math.Max(280,avail-pad-reserve);
+      if(cardModeButton!=null)cardModeButton.SetBounds(Math.Max(pad,filterBar.ClientSize.Width-pad-92),10,92,32);
       Size pref=counters.PreferredSize;
       int cw=Math.Max(40,pref.Width+8);
       int ch=Math.Max(filterH,pref.Height);
@@ -529,7 +574,8 @@ namespace RuneManagerModern {
         int pad=12,gap=8,filterH=32;
         int avail=filterBar.ClientSize.Width;
         if(avail<200)avail=Math.Max(ClientSize.Width-(navPinned?NavFullW:NavRailW),600);
-        int maxRight=Math.Max(280,avail-pad);
+        int reserve=cardModeButton==null?0:100;
+        int maxRight=Math.Max(280,avail-pad-reserve);
         int y=10;
         if(search!=null){
           int comboBlock=150*5+gap*4;
@@ -544,7 +590,7 @@ namespace RuneManagerModern {
         int need=y+10;if(need<52)need=52;
         if(Math.Abs(filterBar.Height-need)>2)filterBar.Height=need;
         int nw=Math.Max(200,NavFullW-24);
-        Button[] nav={importButton,potButton,obtButton,improveButton,reevalButton,refinementButton,presetButton,coefficientButton,autoKeepButton,spdRankButton,skillButton,rtaButton,codesButton,retentionButton,updateButton};
+        Button[] nav={importButton,potButton,obtButton,improveButton,reevalButton,refinementButton,presetButton,coefficientButton,autoKeepButton,autoReevalButton,quotaButton,spdRankButton,moyButton,skillButton,rtaButton,pvpButton,cairosButton,codesButton,retentionButton,updateButton};
         for(int i=0;i<nav.Length;i++)if(nav[i]!=null)nav[i].Width=nw;
         Label[] secs={navSortLbl,navToolsLbl,navAppLbl,navKeepLbl};
         for(int i=0;i<secs.Length;i++)if(secs[i]!=null)secs[i].Width=nw;
@@ -556,10 +602,10 @@ namespace RuneManagerModern {
     void RefreshFilterLabels(){
       if(all.Count>0){FillFilters();return;}
       ReplaceFirst(set,Loc.T("filter_all_sets"));ReplaceFirst(slot,Loc.T("filter_all_slots"));ReplaceFirst(action,Loc.T("filter_all_actions"));ReplaceFirst(build,Loc.T("filter_all_presets"));
-      int typeIdx=runeType.SelectedIndex;runeType.Items.Clear();runeType.Items.Add(Loc.T("filter_all_runes"));runeType.Items.Add(Loc.T("filter_normal"));runeType.Items.Add(Loc.T("filter_ancient"));runeType.SelectedIndex=Math.Max(0,Math.Min(2,typeIdx));
+      int typeIdx=runeType.SelectedIndex;runeType.Items.Clear();runeType.Items.Add(Loc.T("filter_all_runes"));runeType.Items.Add(Loc.T("filter_normal"));runeType.Items.Add(Loc.T("filter_ancient"));runeType.Items.Add(Loc.T("filter_decks"));runeType.SelectedIndex=Math.Max(0,Math.Min(3,typeIdx));
     }
     void ReplaceFirst(ComboBox c,string first){if(c.Items.Count==0){c.Items.Add(first);c.SelectedIndex=0;return;}c.Items[0]=first;}
-    void ApplyColumnHeaders(){if(grid.Columns.Count<12)return;grid.Columns[0].HeaderText=Loc.T("col_rune");grid.Columns[1].HeaderText=Loc.T("col_main");grid.Columns[2].HeaderText=Loc.T("col_innate");grid.Columns[3].HeaderText=Loc.T("col_innate_val");grid.Columns[4].HeaderText=Loc.T("col_stat1");grid.Columns[5].HeaderText=Loc.T("col_stat2");grid.Columns[6].HeaderText=Loc.T("col_stat3");grid.Columns[7].HeaderText=Loc.T("col_stat4");grid.Columns[8].HeaderText=Loc.T("col_action");ConfigureGridForView();}
+    void ApplyColumnHeaders(){if(grid.Columns.Count<12)return;if(grid.Columns.Contains("GameSpot"))grid.Columns["GameSpot"].HeaderText=Loc.T("col_game");grid.Columns["Rune"].HeaderText=Loc.T("col_rune");grid.Columns["MainDisplay"].HeaderText=Loc.T("col_main");grid.Columns["Innate"].HeaderText=Loc.T("col_innate");grid.Columns["InnateValueText"].HeaderText=Loc.T("col_innate_val");grid.Columns["Stat1"].HeaderText=Loc.T("col_stat1");grid.Columns["Stat2"].HeaderText=Loc.T("col_stat2");grid.Columns["Stat3"].HeaderText=Loc.T("col_stat3");grid.Columns["Stat4"].HeaderText=Loc.T("col_stat4");grid.Columns["Action"].HeaderText=Loc.T("col_action");ConfigureGridForView();}
     // w = largeur MINIMALE (0 = aucune). AutoSize ajuste la largeur reelle au texte
     // + Padding ; MinimumSize.Height=32 garde toutes les lignes alignees (le texte
     // seul sur une police 9pt tient toujours sous 32, donc la hauteur ne bouge pas).
@@ -571,6 +617,62 @@ namespace RuneManagerModern {
     // une legere surbrillance teintee au survol/clic.
     Button Button(string text,int x,int y,int w,Color c,int h){var b=new Button{Text=text,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,MinimumSize=new Size(w,h),Padding=new Padding(16,0,16,0),Location=new Point(x,y),FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(22,34,50),ForeColor=Color.Gainsboro,Font=new Font("Segoe UI Semibold",h>=40?10.5f:9f),Cursor=Cursors.Hand,TextAlign=ContentAlignment.MiddleCenter};b.FlatAppearance.BorderSize=2;b.FlatAppearance.BorderColor=c;b.FlatAppearance.MouseOverBackColor=Color.FromArgb(55,c.R,c.G,c.B);b.FlatAppearance.MouseDownBackColor=Color.FromArgb(90,c.R,c.G,c.B);return b;}
     void ShowRtaAdvisor(){if(ToggleOffTool(rtaButton))return;if(string.IsNullOrWhiteSpace(currentFile)||!File.Exists(currentFile)){MessageBox.Show(Loc.T("import_first"),Loc.T("rta_title"),MessageBoxButtons.OK,MessageBoxIcon.Information);return;}string catalog=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"assets","monsters","catalog.json");if(!File.Exists(catalog)){MessageBox.Show(Loc.T("catalog_missing"),Loc.T("rta_title"),MessageBoxButtons.OK,MessageBoxIcon.Error);return;}OpenToolFrom(rtaButton,new RtaAdvisorForm(currentFile,catalog,Icon),1280,true);}
+    void ShowPvpTeams(){if(ToggleOffTool(pvpButton))return;if(string.IsNullOrWhiteSpace(currentFile)||!File.Exists(currentFile)){MessageBox.Show(Loc.T("import_first"),Loc.T("pvp_title"),MessageBoxButtons.OK,MessageBoxIcon.Information);return;}string catalog=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"assets","monsters","catalog.json");if(!File.Exists(catalog)){MessageBox.Show(Loc.T("catalog_missing"),Loc.T("pvp_title"),MessageBoxButtons.OK,MessageBoxIcon.Error);return;}OpenToolFrom(pvpButton,new PvpTeamsForm(currentFile,catalog,Icon),1280,true);}
+    void ShowCairosTeams(){if(ToggleOffTool(cairosButton))return;if(string.IsNullOrWhiteSpace(currentFile)||!File.Exists(currentFile)){MessageBox.Show(Loc.T("import_first"),Loc.T("cairos_title"),MessageBoxButtons.OK,MessageBoxIcon.Information);return;}string catalog=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"assets","monsters","catalog.json");if(!File.Exists(catalog)){MessageBox.Show(Loc.T("catalog_missing"),Loc.T("cairos_title"),MessageBoxButtons.OK,MessageBoxIcon.Error);return;}OpenToolFrom(cairosButton,new CairosTeamsForm(currentFile,catalog,Icon),1100,true);}
+    DataGridView moyGrid; Dictionary<long,string> moyReasonById;
+    void ShowKeepAverage(){if(ToggleOffTool(moyButton))return;if(all==null||all.Count==0){MessageBox.Show(Loc.T("import_first"),Loc.T("moy_title"),MessageBoxButtons.OK,MessageBoxIcon.Information);return;}OpenToolFrom(moyButton,new KeepAverageForm(all,Icon,BindMoyRunes,delegate{moyGrid=null;moyReasonById=null;},GetSetIcon),980,true);}
+    void BindMoyRunes(DataGridView view,List<RuneRow> rows,List<string> reasons){
+      if(view==null||view.IsDisposed)return;
+      moyGrid=view;
+      moyReasonById=new Dictionary<long,string>();
+      if(rows==null)rows=new List<RuneRow>();
+      if(reasons==null)reasons=new List<string>();
+      for(int i=0;i<rows.Count&&i<reasons.Count;i++)if(rows[i]!=null&&!moyReasonById.ContainsKey(rows[i].Id))moyReasonById[rows[i].Id]=reasons[i]??"";
+      if(view.Columns.Count==0){
+        view.BackgroundColor=Grid;view.BorderStyle=BorderStyle.None;view.GridColor=Color.Black;view.CellBorderStyle=DataGridViewCellBorderStyle.Single;view.RowHeadersVisible=false;view.AllowUserToAddRows=false;view.AllowUserToDeleteRows=false;view.ReadOnly=true;view.MultiSelect=false;view.SelectionMode=DataGridViewSelectionMode.CellSelect;view.AutoSizeRowsMode=DataGridViewAutoSizeRowsMode.None;view.AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.None;view.AutoGenerateColumns=false;view.RowTemplate.Height=56;view.EnableHeadersVisualStyles=false;view.ColumnHeadersHeight=44;view.ColumnHeadersHeightSizeMode=DataGridViewColumnHeadersHeightSizeMode.DisableResizing;view.ColumnHeadersDefaultCellStyle=new DataGridViewCellStyle{BackColor=Teal,ForeColor=Color.White,Font=new Font("Segoe UI Semibold",12),SelectionBackColor=Teal};view.DefaultCellStyle=new DataGridViewCellStyle{BackColor=Grid,ForeColor=Color.White,Font=new Font("Segoe UI",12),SelectionBackColor=Color.FromArgb(26,70,83),SelectionForeColor=Color.White,Padding=new Padding(2,0,2,0)};
+        string[] names={Loc.T("col_rune"),Loc.T("col_main"),Loc.T("col_innate"),Loc.T("col_innate_val"),Loc.T("col_stat1"),Loc.T("col_stat2"),Loc.T("col_stat3"),Loc.T("col_stat4"),Loc.T("col_potential")};
+        string[] props={"Rune","MainDisplay","Innate","InnateValueText","Stat1","Stat2","Stat3","Stat4","Potential"};
+        for(int i=0;i<names.Length;i++)view.Columns.Add(new DataGridViewTextBoxColumn{Name=props[i],HeaderText=names[i],DataPropertyName=props[i],SortMode=DataGridViewColumnSortMode.NotSortable});
+        view.Columns["Potential"].DefaultCellStyle.Format="0.000";
+        view.Columns.Add(new DataGridViewTextBoxColumn{Name="MoyReason",HeaderText=Loc.T("moy_reason"),SortMode=DataGridViewColumnSortMode.NotSortable,Width=120});
+        view.CellFormatting+=FormatCell;view.CellPainting+=PaintCraftBorder;
+        view.CellToolTipTextNeeded+=(s,e)=>{if(e.RowIndex<0)return;var tip=view.Rows[e.RowIndex].DataBoundItem as RuneRow;if(tip!=null&&e.ColumnIndex>=0&&e.ColumnIndex<view.Columns.Count&&view.Columns[e.ColumnIndex].Name=="Rune")e.ToolTipText=tip.Rune;};
+        view.Resize+=(s,e)=>{if(!view.IsDisposed)FitMoyColumns(view);};
+      }
+      view.RowTemplate.Height=56;view.DataSource=null;view.DataSource=rows;
+      for(int i=0;i<view.Rows.Count;i++)if(view.Rows[i].Height!=56)view.Rows[i].Height=56;
+      if(view.IsHandleCreated)view.BeginInvoke((Action)delegate{if(!view.IsDisposed)FitMoyColumns(view);});else FitMoyColumns(view);
+    }
+    void PaintMoyReason(DataGridViewCellPaintingEventArgs e,RuneRow r){
+      e.Paint(e.CellBounds,DataGridViewPaintParts.Background|DataGridViewPaintParts.Border|DataGridViewPaintParts.SelectionBackground);
+      string text="";if(r!=null&&moyReasonById!=null&&moyReasonById.ContainsKey(r.Id))text=moyReasonById[r.Id];
+      Color color=(e.State&DataGridViewElementStates.Selected)!=0?e.CellStyle.SelectionForeColor:e.CellStyle.ForeColor;
+      Font font=e.CellStyle.Font??grid.Font;
+      var flags=TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix|TextFormatFlags.EndEllipsis|TextFormatFlags.VerticalCenter|TextFormatFlags.Left;
+      TextRenderer.DrawText(e.Graphics,text,font,new Rectangle(e.CellBounds.X+6,e.CellBounds.Y,Math.Max(1,e.CellBounds.Width-10),e.CellBounds.Height),color,flags);
+      e.Handled=true;
+    }
+    void FitMoyColumns(DataGridView view){
+      if(view==null||view.IsDisposed||view.Columns.Count<10||!view.Visible||view.ClientSize.Width<80)return;
+      int[] caps={90,145,105,100,245,245,245,245,125};
+      int vis=0;try{vis=view.DisplayedRowCount(false);}catch{}
+      int limit=Math.Min(view.Rows.Count,Math.Max(36,vis+12));
+      Font body=view.DefaultCellStyle.Font,head=view.ColumnHeadersDefaultCellStyle.Font;
+      for(int c=0;c<9;c++){
+        view.Columns[c].AutoSizeMode=DataGridViewAutoSizeColumnMode.None;
+        if(c==0){view.Columns[c].Width=90;continue;}
+        int w=TextRenderer.MeasureText(view.Columns[c].HeaderText,head).Width+18;
+        for(int r=0;r<limit;r++){object v=view.Rows[r].Cells[c].Value;if(v!=null)w=Math.Max(w,TextRenderer.MeasureText(Convert.ToString(v),body).Width+12);}
+        view.Columns[c].Width=Math.Min(caps[c],Math.Max(62,w));
+      }
+      int reasonW=TextRenderer.MeasureText(view.Columns[9].HeaderText,head).Width+16;
+      if(moyReasonById!=null)foreach(var kv in moyReasonById){int w=TextRenderer.MeasureText(kv.Value,body).Width+16;if(w>reasonW)reasonW=w;}
+      if(reasonW<88)reasonW=88;if(reasonW>188)reasonW=188;
+      view.Columns[9].AutoSizeMode=DataGridViewAutoSizeColumnMode.None;view.Columns[9].Width=reasonW;
+      int total=0;for(int c=0;c<view.Columns.Count;c++)total+=view.Columns[c].Width;
+      int spare=view.ClientSize.Width-4-total;
+      if(spare>0){int[] grow={4,5,6,7};int each=spare/grow.Length;foreach(int c in grow)view.Columns[c].Width+=each;}
+    }
     void StartGameCodesRefresh(){
       if(codesRefreshBusy)return;
       codesRefreshBusy=true;
@@ -713,8 +815,11 @@ namespace RuneManagerModern {
     // Meme fond que les boutons (22,34,50) au lieu du Bg quasi-noir (7,13,22) : les
     // filtres faisaient tache, trop sombres comparé au reste de la barre.
     static readonly Color ComboBg=Color.FromArgb(22,34,50);
-    void AddCombo(Control p,ComboBox c,int x,string first){c.SetBounds(x,10,142,32);c.DropDownStyle=ComboBoxStyle.DropDownList;c.FlatStyle=FlatStyle.Flat;c.BackColor=ComboBg;c.ForeColor=Color.White;c.Items.Add(first);c.SelectedIndex=0;c.SelectedIndexChanged+=(s,e)=>RefreshGrid();p.Controls.Add(c);}
-    void AddColumns(){string[] names={Loc.T("col_rune"),Loc.T("col_main"),Loc.T("col_innate"),Loc.T("col_innate_val"),Loc.T("col_stat1"),Loc.T("col_stat2"),Loc.T("col_stat3"),Loc.T("col_stat4"),Loc.T("col_action"),Loc.T("col_potential"),Loc.T("col_gem"),Loc.T("col_preset")};string[] props={"Rune","MainDisplay","Innate","InnateValueText","Stat1","Stat2","Stat3","Stat4","Action","Potential","Recommendation","BestBuild"};for(int i=0;i<names.Length;i++)grid.Columns.Add(new DataGridViewTextBoxColumn{Name=props[i],HeaderText=names[i],DataPropertyName=props[i],SortMode=DataGridViewColumnSortMode.NotSortable});grid.Columns[9].DefaultCellStyle.Format="0.000";}
+    void AddCombo(Control p,ComboBox c,int x,string first){c.SetBounds(x,10,142,32);c.DropDownStyle=ComboBoxStyle.DropDownList;c.FlatStyle=FlatStyle.Flat;c.BackColor=ComboBg;c.ForeColor=Color.White;c.Items.Add(first);c.SelectedIndex=0;c.SelectedIndexChanged+=(s,e)=>{if(fillingFilters){filterRefreshWanted=true;return;}RefreshGrid();};p.Controls.Add(c);}
+    // FillFilters vide puis remplit 5 listes : chaque changement d'index relancait RefreshGrid
+    // (5 rafraichissements complets de la grille). On les regroupe en un seul a la fin.
+    bool fillingFilters,filterRefreshWanted;
+    void AddColumns(){string[] names={Loc.T("col_rune"),Loc.T("col_main"),Loc.T("col_innate"),Loc.T("col_innate_val"),Loc.T("col_stat1"),Loc.T("col_stat2"),Loc.T("col_stat3"),Loc.T("col_stat4"),Loc.T("col_action"),Loc.T("col_potential"),Loc.T("col_gem"),Loc.T("col_preset")};string[] props={"Rune","MainDisplay","Innate","InnateValueText","Stat1","Stat2","Stat3","Stat4","Action","Potential","Recommendation","BestBuild"};for(int i=0;i<names.Length;i++)grid.Columns.Add(new DataGridViewTextBoxColumn{Name=props[i],HeaderText=names[i],DataPropertyName=props[i],SortMode=DataGridViewColumnSortMode.NotSortable});grid.Columns.Insert(0,new DataGridViewTextBoxColumn{Name="GameSpot",HeaderText=Loc.T("col_game"),DataPropertyName="GameSpot",SortMode=DataGridViewColumnSortMode.NotSortable});grid.Columns["Potential"].DefaultCellStyle.Format="0.000";}
     string DefaultExportFolder(){return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),"Summoners War Exporter Files");}
     string ActiveExportFolder(){if(!string.IsNullOrWhiteSpace(currentFile)){string folder=Path.GetDirectoryName(currentFile);if(!string.IsNullOrWhiteSpace(folder)&&Directory.Exists(folder))return folder;}return DefaultExportFolder();}
     IEnumerable<string> ExportFolderCandidates(){
@@ -736,7 +841,19 @@ namespace RuneManagerModern {
           add(Path.Combine(dir,name));
         }
       }catch{}
+      add(SwexConfiguredFolder());
       return seen;
+    }
+    string SwexConfiguredFolder(){
+      try{
+        string cfg=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"Summoners War Exporter","storage","Config.json");
+        if(!File.Exists(cfg))return "";
+        var root=new JavaScriptSerializer{MaxJsonLength=int.MaxValue}.DeserializeObject(File.ReadAllText(cfg)) as Dictionary<string,object>;
+        object app;if(root==null||!root.TryGetValue("App",out app))return "";
+        var settings=app as Dictionary<string,object>;object path;
+        if(settings==null||!settings.TryGetValue("filesPath",out path))return "";
+        return Convert.ToString(path)??"";
+      }catch{return "";}
     }
     string FindFullLog(){
       string best=null;DateTime bestTime=DateTime.MinValue;
@@ -866,50 +983,409 @@ namespace RuneManagerModern {
     void LoadWorldBossOrderEvents(){try{string path=WorldBossOrderEventsPath();if(!File.Exists(path))return;foreach(string line in File.ReadAllLines(path))if(!string.IsNullOrWhiteSpace(line))liveSavedEvents.Add(line);}catch{}}
     void SaveWorldBossOrderEvent(string line){try{string path=WorldBossOrderEventsPath();Directory.CreateDirectory(Path.GetDirectoryName(path));var kept=new List<string>();if(File.Exists(path))kept.AddRange(File.ReadAllLines(path).Where(x=>!string.IsNullOrWhiteSpace(x)));kept.Add(line);while(kept.Count>3)kept.RemoveAt(0);File.WriteAllLines(path,kept);}catch{}}
     void StartLiveLog(){
+      WriteSwexGuides();
       liveLogTimer.Stop();
-      string found=FindFullLog();
-      liveLogPath=found.Length>0?found:Path.Combine(ActiveExportFolder(),"full_log.txt");
-      try{liveLogOffset=File.Exists(liveLogPath)?new FileInfo(liveLogPath).Length:0;liveLogObservedLength=liveLogOffset;liveLogStableSince=DateTime.UtcNow;liveLogPending="";liveAwaitingResponse=false;liveAwaitingRequest=false;liveRequestCraft=liveRequestEquipment=liveRequestSkill=false;if(File.Exists(liveLogPath)){liveLogTimer.Start();status.Text=(status.Text.Length>0?status.Text+"  •  ":"")+Loc.T("status_swex_on",Path.GetFileName(Path.GetDirectoryName(liveLogPath)));if(IsHandleCreated)BeginInvoke(new Action(TryShowPendingMailRuneChoice));}else status.Text=Loc.T("status_swex_missing",ActiveExportFolder());}catch(Exception ex){status.Text=Loc.T("status_swex_fail",ex.Message);}
+      liveLogPath="";
+      liveLogOffset=0;liveLogObservedLength=-1;liveLogStableSince=DateTime.UtcNow;liveLogPending="";
+      liveAwaitingResponse=false;liveAwaitingRequest=false;liveRequestCraft=liveRequestEquipment=liveRequestSkill=false;
+      ConnectLiveLog(FindFullLog());
+      RefreshFullLogWatchers();
+      // SWEX peut créer son journal après le démarrage de Rune Manager. Garder
+      // la surveillance active permet de détecter ce cas sans redémarrer l'appli.
+      liveLogTimer.Start();
+    }
+    void RefreshFullLogWatchers(){
+      foreach(string folder in ExportFolderCandidates()){
+        if(string.IsNullOrWhiteSpace(folder)||!Directory.Exists(folder))continue;
+        bool already=false;
+        foreach(var w in logWatchers)if(string.Equals(w.Path,folder,StringComparison.OrdinalIgnoreCase)&&string.Equals(w.Filter,"full_log.txt",StringComparison.OrdinalIgnoreCase)){already=true;break;}
+        if(already)continue;
+        try{
+          var watcher=new FileSystemWatcher(folder,"full_log.txt");
+          watcher.NotifyFilter=NotifyFilters.FileName|NotifyFilters.LastWrite|NotifyFilters.CreationTime|NotifyFilters.Size;
+          FileSystemEventHandler on=(s,e)=>{try{if(IsHandleCreated)BeginInvoke(new Action(KickLiveLog));}catch{}};
+          watcher.Created+=on;watcher.Changed+=on;watcher.Renamed+=(s,e)=>{try{if(IsHandleCreated)BeginInvoke(new Action(KickLiveLog));}catch{}};
+          watcher.EnableRaisingEvents=true;
+          logWatchers.Add(watcher);
+        }catch{}
+      }
+    }
+    void WriteSwexGuides(){
+      try{
+        string dir=AppDomain.CurrentDomain.BaseDirectory;
+        File.WriteAllText(Path.Combine(dir,"LISEZ_MOI_SWEX.txt"),SwexGuideFr,Encoding.UTF8);
+        File.WriteAllText(Path.Combine(dir,"README_SWEX.txt"),SwexGuideEn,Encoding.UTF8);
+      }catch{}
+    }
+    const string SwexGuideFr="RÉGLAGES SWEX — RUNE MANAGER\r\n\r\nPlugins\r\n[x] ProfileExport\r\n[x] FullLogger\r\n\r\nProfileExport\r\n[x] Merge sealed monster storage into profile data (Currently not working)\r\n\r\nFullLogger\r\n[ ] Delete log file before quitting app\r\n\r\nfull_log.txt est détecté même s'il apparaît après le lancement de Rune Manager.\r\nPas besoin de redémarrer l'appli.\r\n";
+    const string SwexGuideEn="SWEX SETTINGS — RUNE MANAGER\r\n\r\nPlugins\r\n[x] ProfileExport\r\n[x] FullLogger\r\n\r\nProfileExport\r\n[x] Merge sealed monster storage into profile data (Currently not working)\r\n\r\nFullLogger\r\n[ ] Delete log file before quitting app\r\n\r\nfull_log.txt is detected even if it shows up after Rune Manager starts.\r\nNo restart needed.\r\n";
+    void ConnectLiveLog(string path){
+      if(string.IsNullOrWhiteSpace(path)||!File.Exists(path))return;
+      try{
+        liveLogPath=path;liveLogOffset=new FileInfo(path).Length;liveLogObservedLength=liveLogOffset;liveLogStableSince=DateTime.UtcNow;liveLogPending="";
+        liveAwaitingResponse=false;liveAwaitingRequest=false;liveRequestCraft=liveRequestEquipment=liveRequestSkill=false;
+        status.Text=(status.Text.Length>0?status.Text+"  •  ":"")+Loc.T("status_swex_on",Path.GetFileName(Path.GetDirectoryName(path)));
+        if(IsHandleCreated)BeginInvoke(new Action(TryShowPendingMailRuneChoice));
+      }catch(Exception ex){status.Text=Loc.T("status_swex_fail",ex.Message);}
+    }
+    // Temps reel : le watcher de full_log.txt relance un minuteur court (LiveQuickMs). On lit
+    // des que la taille du fichier n'a pas bouge pendant LiveQuickStableMs (au lieu de 400 ms
+    // + attente du minuteur de 500 ms). Les lignes incompletes restent dans liveLogPending,
+    // donc lire tot ne perd rien. Le minuteur de 500 ms reste comme filet de securite.
+    const int LiveQuickMs=25,LiveQuickStableMs=20,LiveSlowStableMs=150;
+    Timer liveQuickTimer;bool liveQuickMode;
+    void KickLiveLog(){
+      if(liveQuickTimer==null){liveQuickTimer=new Timer{Interval=LiveQuickMs};liveQuickTimer.Tick+=(s,e)=>{liveQuickTimer.Stop();liveQuickMode=true;try{ReadLiveLog();}finally{liveQuickMode=false;}};}
+      liveQuickTimer.Stop();liveQuickTimer.Start();
     }
     void ReadLiveLog(){
-      if(string.IsNullOrWhiteSpace(liveLogPath)||!File.Exists(liveLogPath))return;try{long observed=new FileInfo(liveLogPath).Length;if(observed!=liveLogObservedLength){liveLogObservedLength=observed;liveLogStableSince=DateTime.UtcNow;return;}if(observed==liveLogOffset||(DateTime.UtcNow-liveLogStableSince).TotalMilliseconds<400)return;using(var fs=new FileStream(liveLogPath,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete)){if(fs.Length<liveLogOffset){liveLogOffset=0;liveLogPending="";liveAwaitingResponse=false;liveAwaitingRequest=false;liveRequestCraft=liveRequestEquipment=liveRequestSkill=false;}if(fs.Length==liveLogOffset)return;fs.Seek(liveLogOffset,SeekOrigin.Begin);using(var sr=new StreamReader(fs,Encoding.UTF8,true,4096,true)){liveLogPending+=sr.ReadToEnd();liveLogOffset=fs.Position;liveLogObservedLength=liveLogOffset;}}ProcessLiveLog();}catch(IOException){}catch(UnauthorizedAccessException){}catch(Exception ex){status.Text=Loc.T("status_swex_read",ex.Message);}
+      if(string.IsNullOrWhiteSpace(liveLogPath)||!File.Exists(liveLogPath)){
+        string found=FindFullLog();
+        if(found.Length>0){ConnectLiveLog(found);return;}
+        RefreshFullLogWatchers();
+        if(string.IsNullOrWhiteSpace(liveLogPath))status.Text=Loc.T("status_swex_missing",ActiveExportFolder());
+        return;
+      }
+      try{long observed=new FileInfo(liveLogPath).Length;if(observed!=liveLogObservedLength){liveLogObservedLength=observed;liveLogStableSince=DateTime.UtcNow;if(liveQuickMode)KickLiveLog();return;}if(observed==liveLogOffset)return;if((DateTime.UtcNow-liveLogStableSince).TotalMilliseconds<(liveQuickMode?LiveQuickStableMs:LiveSlowStableMs)){if(liveQuickMode)KickLiveLog();return;}using(var fs=new FileStream(liveLogPath,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete)){if(fs.Length<liveLogOffset){liveLogOffset=0;liveLogPending="";liveAwaitingResponse=false;liveAwaitingRequest=false;liveRequestCraft=liveRequestEquipment=liveRequestSkill=false;}if(fs.Length==liveLogOffset)return;fs.Seek(liveLogOffset,SeekOrigin.Begin);using(var sr=new StreamReader(fs,Encoding.UTF8,true,4096,true)){liveLogPending+=sr.ReadToEnd();liveLogOffset=fs.Position;liveLogObservedLength=liveLogOffset;}}ProcessLiveLog();}catch(IOException){}catch(UnauthorizedAccessException){}catch(Exception ex){status.Text=Loc.T("status_swex_read",ex.Message);}
     }
     bool IsWorldBossSkillEvent(string line){if(string.IsNullOrEmpty(line))return false;return line.IndexOf("\"command\":\"UpgradeUnitSkill",StringComparison.OrdinalIgnoreCase)>=0||line.IndexOf("\"command\":\"PowerupUnit",StringComparison.OrdinalIgnoreCase)>=0||line.IndexOf("\"command\":\"SacrificeUnit",StringComparison.OrdinalIgnoreCase)>=0;}
-    void ProcessLiveLog(){
-      string normalized=liveLogPending.Replace("\r\n","\n");int lastNewline=normalized.LastIndexOf('\n');if(lastNewline<0)return;string complete=normalized.Substring(0,lastNewline+1);liveLogPending=normalized.Substring(lastNewline+1);string[] lines=complete.Split('\n');var messages=new List<string>();var craftIds=new HashSet<long>();bool skillChanged=false,equipmentChanged=false;var before=all.ToDictionary(x=>x.Id,x=>Tuple.Create(x.Level,x.Potential));string stockBefore=RuneEngine.StockFingerprint();for(int i=0;i<lines.Length;i++){string line=lines[i].Trim();if(line=="Request:"){liveAwaitingRequest=true;continue;}if(line=="Response:"){liveAwaitingRequest=false;liveAwaitingResponse=true;continue;}if(liveAwaitingRequest&&line.Length>0){liveAwaitingRequest=false;DismissLiveChoice(line);bool worldBossOrder=line.IndexOf("\"command\":\"BattleWorldBossStart_v2\"",StringComparison.OrdinalIgnoreCase)>=0&&line.IndexOf("\"unit_id_list\"",StringComparison.OrdinalIgnoreCase)>=0;liveRequestEquipment=line.IndexOf("\"command\":\"UpdateUnitEquip\"",StringComparison.Ordinal)>=0;liveRequestCraft=line.IndexOf("\"command\":\"AmplifyRune_v2\"",StringComparison.Ordinal)>=0||line.IndexOf("\"command\":\"ConvertRune_v2\"",StringComparison.Ordinal)>=0;liveRequestSkill=IsWorldBossSkillEvent(line)||line.IndexOf("\"command\":\"SummonUnit\"",StringComparison.Ordinal)>=0||line.IndexOf("\"command\":\"ConvertUnitToStorage\"",StringComparison.Ordinal)>=0||line.IndexOf("\"command\":\"getUnitStorageList\"",StringComparison.Ordinal)>=0;int protectedCount=RuneEngine.ApplyLiveDeckProtection(all,line);int markerCount=RuneEngine.ApplyLiveRuneMarker(all,line);if(protectedCount>0)messages.Add(protectedCount+" rune"+(protectedCount>1?"s":"")+" protégée"+(protectedCount>1?"s":"")+" par les decks");if(markerCount>0)messages.Add("Marquage de rune mis à jour");if(worldBossOrder){liveSavedEvents.Add(line);while(liveSavedEvents.Count(x=>x.IndexOf("\"command\":\"BattleWorldBossStart_v2\"",StringComparison.OrdinalIgnoreCase)>=0)>3){int old=liveSavedEvents.FindIndex(x=>x.IndexOf("\"command\":\"BattleWorldBossStart_v2\"",StringComparison.OrdinalIgnoreCase)>=0);if(old>=0)liveSavedEvents.RemoveAt(old);else break;}SaveWorldBossOrderEvent(line);messages.Add("Ordre réel du World Boss enregistré");}else if(protectedCount>0||markerCount>0)liveSavedEvents.Add(line);continue;}if(!liveAwaitingResponse||line.Length==0)continue;liveAwaitingResponse=false;DismissLiveChoice(line);bool craft=liveRequestCraft||line.IndexOf("\"command\":\"AmplifyRune_v2\"",StringComparison.Ordinal)>=0||line.IndexOf("\"command\":\"ConvertRune_v2\"",StringComparison.Ordinal)>=0;bool equipmentEvent=liveRequestEquipment||line.IndexOf("\"command\":\"UpdateUnitEquip\"",StringComparison.Ordinal)>=0;bool skillEvent=liveRequestSkill||IsWorldBossSkillEvent(line)||line.IndexOf("\"command\":\"SummonUnit\"",StringComparison.Ordinal)>=0||line.IndexOf("\"command\":\"ConvertUnitToStorage\"",StringComparison.Ordinal)>=0||line.IndexOf("\"command\":\"getUnitStorageList\"",StringComparison.Ordinal)>=0;liveRequestCraft=liveRequestEquipment=liveRequestSkill=false;try{var refinementComparison=RuneEngine.CompareRefinement(all,line);if(refinementComparison!=null){ShowRefinementDecision(refinementComparison);messages.Add("Comparaison de raffinage calculée");}var comparison=RuneEngine.CompareReappraisal(all,line);if(comparison!=null){ShowReappraisalDecision(comparison);messages.Add("Comparaison de réévaluation calculée");}int markerCount=RuneEngine.ApplyLiveRuneMarker(all,line);string message=RuneEngine.ApplyLiveEvent(all,line);if(markerCount>0)messages.Add("Marquage de rune confirmé");if(message.Length>0)messages.Add(message);if(skillEvent)skillChanged=true;if(equipmentEvent)equipmentChanged=true;if(markerCount>0||message.Length>0||skillEvent||equipmentEvent){if(line.IndexOf("\"command\":\"HubUserLogin\"",StringComparison.OrdinalIgnoreCase)<0&&line.IndexOf("\"command\":\"GuestLogin\"",StringComparison.OrdinalIgnoreCase)<0)liveSavedEvents.Add(line);if(craft){long id=RuneEngine.LiveRuneId(line);if(id>0)craftIds.Add(id);}}}catch{}}
-      bool stockChanged=RuneEngine.StockFingerprint()!=stockBefore;if(messages.Count==0&&!skillChanged&&!equipmentChanged&&!stockChanged)return;RuneEngine.Calculate(all);upgradeCaps.Clear();craftPotentials.Clear();RuneEngine.ApplyRetentionRules(all);if(skillChanged)RefreshSkillUpSummary();RefreshReappBadges();RefreshUpgradeBadge();bool inventoryChanged=all.Count!=before.Count||all.Any(r=>!before.ContainsKey(r.Id));RefreshCurrentView(inventoryChanged||stockChanged);if(stockChanged)RefreshAfterStockChange();if(equipmentChanged&&messages.Count==0)messages.Add(Loc.T("status_wb_equip"));if(stockChanged&&!messages.Any(m=>m.IndexOf("stock",StringComparison.OrdinalIgnoreCase)>=0))messages.Add(Loc.T("live_stock"));if(liveStockRefresh!=null)try{liveStockRefresh();}catch{}if(craftIds.Count>0||stockChanged||messages.Any(m=>m.IndexOf("stock",StringComparison.OrdinalIgnoreCase)>=0))SaveStock();SaveLiveChanges(true);status.Text=(messages.Count>0?string.Join(" • ",messages.ToArray()):Loc.T("status_skill_updated"))+Loc.T("status_live_done");
+    void ProcessLiveLog(){var perfLive=Perf.T("LIVE traitement");bool perfRefreshed=false;try{ProcessLiveLogCore(out perfRefreshed);}finally{perfLive.Dispose();Perf.LiveDone(perfRefreshed);}}
+    void ProcessLiveLogCore(out bool perfRefreshed){perfRefreshed=false;
+      string normalized=liveLogPending.Replace("\r\n","\n");int lastNewline=normalized.LastIndexOf('\n');if(lastNewline<0)return;string complete=normalized.Substring(0,lastNewline+1);liveLogPending=normalized.Substring(lastNewline+1);string[] lines=complete.Split('\n');var messages=new List<string>();var craftIds=new HashSet<long>();var hammerIds=new List<long>();bool skillChanged=false,equipmentChanged=false;var before=all.ToDictionary(x=>x.Id,x=>Tuple.Create(x.Level,x.Potential));string stockBefore=RuneEngine.StockFingerprint();for(int i=0;i<lines.Length;i++){string line=lines[i].Trim();if(line=="Request:"){liveAwaitingRequest=true;continue;}if(line=="Response:"){liveAwaitingRequest=false;liveAwaitingResponse=true;continue;}if(liveAwaitingRequest&&line.Length>0){liveAwaitingRequest=false;DismissLiveChoice(line);bool worldBossOrder=line.IndexOf("\"command\":\"BattleWorldBossStart_v2\"",StringComparison.OrdinalIgnoreCase)>=0&&line.IndexOf("\"unit_id_list\"",StringComparison.OrdinalIgnoreCase)>=0;liveRequestEquipment=line.IndexOf("\"command\":\"UpdateUnitEquip\"",StringComparison.Ordinal)>=0;liveRequestCraft=line.IndexOf("\"command\":\"AmplifyRune_v2\"",StringComparison.Ordinal)>=0||line.IndexOf("\"command\":\"ConvertRune_v2\"",StringComparison.Ordinal)>=0;liveRequestSkill=IsWorldBossSkillEvent(line)||line.IndexOf("\"command\":\"SummonUnit\"",StringComparison.Ordinal)>=0||line.IndexOf("\"command\":\"ConvertUnitToStorage\"",StringComparison.Ordinal)>=0||line.IndexOf("\"command\":\"getUnitStorageList\"",StringComparison.Ordinal)>=0;int protectedCount=RuneEngine.ApplyLiveDeckProtection(all,line);int markerCount=RuneEngine.ApplyLiveRuneMarker(all,line);if(protectedCount>0)messages.Add(protectedCount+" rune"+(protectedCount>1?"s":"")+" protégée"+(protectedCount>1?"s":"")+" par les decks");if(markerCount>0)messages.Add("Marquage de rune mis à jour");if(worldBossOrder){liveSavedEvents.Add(line);while(liveSavedEvents.Count(x=>x.IndexOf("\"command\":\"BattleWorldBossStart_v2\"",StringComparison.OrdinalIgnoreCase)>=0)>3){int old=liveSavedEvents.FindIndex(x=>x.IndexOf("\"command\":\"BattleWorldBossStart_v2\"",StringComparison.OrdinalIgnoreCase)>=0);if(old>=0)liveSavedEvents.RemoveAt(old);else break;}SaveWorldBossOrderEvent(line);messages.Add("Ordre réel du World Boss enregistré");}else if(protectedCount>0||markerCount>0)liveSavedEvents.Add(line);continue;}if(!liveAwaitingResponse||line.Length==0)continue;liveAwaitingResponse=false;DismissLiveChoice(line);bool craft=liveRequestCraft||line.IndexOf("\"command\":\"AmplifyRune_v2\"",StringComparison.Ordinal)>=0||line.IndexOf("\"command\":\"ConvertRune_v2\"",StringComparison.Ordinal)>=0;bool equipmentEvent=liveRequestEquipment||line.IndexOf("\"command\":\"UpdateUnitEquip\"",StringComparison.Ordinal)>=0;bool skillEvent=liveRequestSkill||IsWorldBossSkillEvent(line)||line.IndexOf("\"command\":\"SummonUnit\"",StringComparison.Ordinal)>=0||line.IndexOf("\"command\":\"ConvertUnitToStorage\"",StringComparison.Ordinal)>=0||line.IndexOf("\"command\":\"getUnitStorageList\"",StringComparison.Ordinal)>=0;liveRequestCraft=liveRequestEquipment=liveRequestSkill=false;try{var refinementComparison=RuneEngine.CompareRefinement(all,line);if(refinementComparison!=null){ShowRefinementDecision(refinementComparison);messages.Add("Comparaison de raffinage calculée");}var comparison=RuneEngine.CompareReappraisal(all,line);if(comparison!=null){ShowReappraisalDecision(comparison);messages.Add("Comparaison de réévaluation calculée");}int markerCount=RuneEngine.ApplyLiveRuneMarker(all,line);var mistaken=RuneEngine.MistakenSales(all,line);string message=RuneEngine.ApplyLiveEvent(all,line);if(mistaken.Count>0)ShowMistakenSale(mistaken);if(line.IndexOf("\"command\":\"UpgradeRuneList\"",StringComparison.Ordinal)>=0)hammerIds.AddRange(RuneEngine.HammerRuneIds(line));if(markerCount>0)messages.Add("Marquage de rune confirmé");if(message.Length>0)messages.Add(message);if(skillEvent)skillChanged=true;if(equipmentEvent)equipmentChanged=true;if(markerCount>0||message.Length>0||skillEvent||equipmentEvent){if(line.IndexOf("\"command\":\"HubUserLogin\"",StringComparison.OrdinalIgnoreCase)<0&&line.IndexOf("\"command\":\"GuestLogin\"",StringComparison.OrdinalIgnoreCase)<0)liveSavedEvents.Add(line);if(craft){long id=RuneEngine.LiveRuneId(line);if(id>0)craftIds.Add(id);}}}catch{}}
+      bool stockChanged=RuneEngine.StockFingerprint()!=stockBefore;if(messages.Count==0&&!skillChanged&&!equipmentChanged&&!stockChanged)return;perfRefreshed=true;Perf.Write("  (live: parse/apply "+lines.Length+" lignes)");using(Perf.T("LIVE: Calculate"))RuneEngine.Calculate(all);upgradeCaps.Clear();craftPotentials.Clear();using(Perf.T("LIVE: ApplyRetentionRules"))RuneEngine.ApplyRetentionRules(all);using(Perf.T("LIVE: hammer"))if(hammerIds.Count>0)ShowHammerResult(hammerIds);else RefreshOpenHammer();if(skillChanged)using(Perf.T("LIVE: RefreshSkillUpSummary"))RefreshSkillUpSummary();RefreshReappBadges();using(Perf.T("LIVE: RefreshUpgradeBadge"))RefreshUpgradeBadge();bool inventoryChanged=all.Count!=before.Count||all.Any(r=>!before.ContainsKey(r.Id));using(Perf.T("LIVE: RefreshCurrentView"))RefreshCurrentView(inventoryChanged||stockChanged);if(stockChanged)using(Perf.T("LIVE: RefreshAfterStockChange"))RefreshAfterStockChange();if(equipmentChanged&&messages.Count==0)messages.Add(Loc.T("status_wb_equip"));if(stockChanged&&!messages.Any(m=>m.IndexOf("stock",StringComparison.OrdinalIgnoreCase)>=0))messages.Add(Loc.T("live_stock"));if(liveStockRefresh!=null)try{liveStockRefresh();}catch{}using(Perf.T("LIVE: sauvegardes")){if(craftIds.Count>0||stockChanged||messages.Any(m=>m.IndexOf("stock",StringComparison.OrdinalIgnoreCase)>=0))SaveStock();SaveLiveChanges(true);}status.Text=(messages.Count>0?string.Join(" • ",messages.ToArray()):Loc.T("status_skill_updated"))+Loc.T("status_live_done");
     }
     void RefreshCurrentView(bool inventoryChanged=false){long topId=0;int top=grid.FirstDisplayedScrollingRowIndex;if(top>=0&&top<grid.Rows.Count){var visible=grid.Rows[top].DataBoundItem as RuneRow;if(visible!=null)topId=visible.Id;}if(viewMode=="obtained")SortObtained();else if(viewMode=="reeval")SortReeval();else RefreshGrid();RestoreGridPosition(inventoryChanged?0:topId,inventoryChanged?0:top);RefreshRetentionButton();QueueWorldBossRealtimeCalculation();}
     void RestoreGridPosition(long topId,int fallback){if(grid.Rows.Count==0)return;int target=-1;if(topId>0)for(int i=0;i<grid.Rows.Count;i++){var r=grid.Rows[i].DataBoundItem as RuneRow;if(r!=null&&r.Id==topId){target=i;break;}}if(target<0)target=Math.Min(Math.Max(0,fallback),grid.Rows.Count-1);try{grid.FirstDisplayedScrollingRowIndex=target;}catch{}}
-    void RefreshRetentionButton(){if(retentionButton==null)return;string baseText=RuneEngine.SeuilVenteFixe?Loc.T("seuil_fixe",RuneEngine.SeuilApres12.ToString("0.000")):Loc.T("seuil_dyn",RuneEngine.LimiteRunesConservees.ToString("N0"),RuneEngine.SeuilApres12.ToString("0.000"));retentionButton.Text=baseText+(RuneEngine.ManaSaverMode?Loc.T("eco_mana"):"");if(!toolbarLayoutBusy)LayoutToolbar();}
+    void RefreshRetentionButton(){if(retentionButton==null)return;string baseText=RuneEngine.SeuilAuto?Loc.T("seuil_auto"):(RuneEngine.SeuilParSet?(RuneEngine.SeuilVenteFixe?Loc.T("seuil_set_fix"):Loc.T("seuil_set_dyn")):(RuneEngine.SeuilVenteFixe?Loc.T("seuil_fixe",RuneEngine.SeuilApres12.ToString("0.000")):Loc.T("seuil_dyn",RuneEngine.LimiteRunesConservees.ToString("N0"),RuneEngine.SeuilApres12.ToString("0.000"))));retentionButton.Text=baseText+(RuneEngine.ManaSaverMode?Loc.T("eco_mana"):"");if(!toolbarLayoutBusy)LayoutToolbar();}
+    void ShowMistakenSale(List<RuneRow> rows){
+      if(rows==null||rows.Count==0)return;
+      var sb=new StringBuilder();
+      for(int i=0;i<rows.Count;i++){
+        var r=rows[i];if(r==null)continue;
+        if(sb.Length>0)sb.AppendLine().AppendLine();
+        sb.AppendLine(r.Action);
+        sb.AppendLine(r.Rune);
+        if(!string.IsNullOrEmpty(r.MainDisplay))sb.AppendLine(r.MainDisplay);
+        if(r.Subs!=null&&r.Subs.Count>0)sb.AppendLine(string.Join("  •  ",r.Subs.Select(s=>s.Display).ToArray()));
+        sb.Append("Potential  ").Append(r.Potential.ToString("0.000"));
+      }
+      string head=rows.Count==1?Loc.T("sold_mistake_one",rows[0].Action):Loc.T("sold_mistake_many",rows.Count);
+      int h=Math.Min(640,210+rows.Count*78);
+      var f=new Form{Text=Loc.T("sold_mistake_title"),Size=new Size(520,h),StartPosition=FormStartPosition.Manual,TopMost=true,BackColor=Color.FromArgb(7,18,30),ForeColor=Color.White,FormBorderStyle=FormBorderStyle.FixedToolWindow,ShowInTaskbar=false};
+      var area=Screen.PrimaryScreen.WorkingArea;f.Location=new Point(area.Right-f.Width-20,area.Top+20);
+      var title=new Label{Text=head,ForeColor=Color.FromArgb(255,120,110),Font=new Font("Segoe UI",14,FontStyle.Bold),AutoSize=false,TextAlign=ContentAlignment.MiddleCenter,Dock=DockStyle.Top,Height=52};
+      var body=new TextBox{Text=sb.ToString(),Multiline=true,ReadOnly=true,BorderStyle=BorderStyle.None,BackColor=Color.FromArgb(13,30,45),ForeColor=Color.White,Font=new Font("Segoe UI",11),Location=new Point(16,60),Size=new Size(472,h-140),ScrollBars=ScrollBars.Vertical};
+      var close=new Button{Text=Loc.T("close"),Location=new Point(372,h-68),Size=new Size(120,30),BackColor=Color.FromArgb(180,45,65),ForeColor=Color.White,FlatStyle=FlatStyle.Flat};
+      close.Click+=(s,e)=>f.Close();f.Controls.Add(body);f.Controls.Add(close);f.Controls.Add(title);f.Show(this);
+    }
     void ShowRetentionSettings(){
       if(ToggleOffTool(retentionButton))return;
-      var f=new Form{Text=Loc.T("retention_title"),Icon=Icon,BackColor=Bg,ForeColor=Color.White,ClientSize=new Size(540,400),FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,StartPosition=FormStartPosition.CenterParent};
-      f.Controls.Add(new Label{Text=Loc.T("retention_mode"),AutoSize=true,Location=new Point(28,22),Font=new Font("Segoe UI Semibold",12)});
-      var mode=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Location=new Point(30,55),Size=new Size(260,32),Font=new Font("Segoe UI",11),BackColor=Bg,ForeColor=Color.White};
-      mode.Items.Add(Loc.T("retention_dyn"));mode.Items.Add(Loc.T("retention_fix"));mode.SelectedIndex=RuneEngine.SeuilVenteFixe?1:0;f.Controls.Add(mode);
-      var dynamicLabel=new Label{Text=Loc.T("retention_count"),AutoSize=true,Location=new Point(28,105)};
-      var number=new NumericUpDown{Minimum=10,Maximum=10000,Increment=10,Value=Math.Max(10,Math.Min(10000,RuneEngine.LimiteRunesConservees)),Location=new Point(30,132),Size=new Size(190,30),Font=new Font("Segoe UI",11),ThousandsSeparator=true};
-      var fixedLabel=new Label{Text=Loc.T("retention_score"),AutoSize=true,Location=new Point(285,105)};
-      var fixedValue=new NumericUpDown{Minimum=0,Maximum=100,DecimalPlaces=3,Increment=.050M,Value=(decimal)Math.Max(0,Math.Min(100,RuneEngine.ValeurSeuilVenteFixe)),Location=new Point(287,132),Size=new Size(190,30),Font=new Font("Segoe UI",11)};
-      var info=new Label{AutoSize=false,Location=new Point(28,180),Size=new Size(485,60),ForeColor=Color.FromArgb(90,225,180),Font=new Font("Segoe UI Semibold",10)};
-      f.Controls.Add(dynamicLabel);f.Controls.Add(number);f.Controls.Add(fixedLabel);f.Controls.Add(fixedValue);f.Controls.Add(info);
-      // Économie de mana : NE touche pas au seuil de vente ci-dessus (Keep/Sell des runes
-      // +12 inchangé) — ajoute juste une marge exigée en plus sur le score pour qu'une
-      // rune sous +12 soit encore proposée "Pwr up" (utile quand le mana pour monter les
-      // runes est limité).
-      var manaTitle=new Label{Text=Loc.T("retention_mana"),AutoSize=true,Location=new Point(28,248),Font=new Font("Segoe UI Semibold",12)};
-      var manaCheck=new CheckBox{Text=Loc.T("retention_mana_check"),AutoSize=true,Location=new Point(30,280),Checked=RuneEngine.ManaSaverMode,ForeColor=Color.White};
-      var marginLabel=new Label{Text=Loc.T("retention_margin"),AutoSize=true,Location=new Point(30,312)};
-      var margin=new NumericUpDown{Minimum=0,Maximum=50,DecimalPlaces=3,Increment=.250M,Value=(decimal)Math.Max(0,Math.Min(50,RuneEngine.MargePwrUpStrict)),Location=new Point(287,308),Size=new Size(190,30),Font=new Font("Segoe UI",10),Enabled=RuneEngine.ManaSaverMode};
+      var f=new Form{Text=Loc.T("retention_title"),Icon=Icon,BackColor=Bg,ForeColor=Color.White,ClientSize=new Size(540,448),FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,StartPosition=FormStartPosition.CenterParent};
+      var header=new Panel{Dock=DockStyle.Top,Height=96,BackColor=Bg};
+      header.Controls.Add(new Label{Text=Loc.T("retention_mode"),AutoSize=true,Location=new Point(16,10),Font=new Font("Segoe UI Semibold",12)});
+      header.Controls.Add(new Label{Text=Loc.T("retention_scope"),AutoSize=true,Location=new Point(286,10),Font=new Font("Segoe UI Semibold",12)});
+      var mode=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Location=new Point(16,40),Size=new Size(250,32),Font=new Font("Segoe UI",11),BackColor=Bg,ForeColor=Color.White};
+      mode.Items.Add(Loc.T("retention_dyn"));mode.Items.Add(Loc.T("retention_fix"));mode.Items.Add(Loc.T("retention_auto"));mode.SelectedIndex=RuneEngine.SeuilAuto?2:(RuneEngine.SeuilVenteFixe?1:0);header.Controls.Add(mode);
+      var scope=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Location=new Point(286,40),Size=new Size(230,32),Font=new Font("Segoe UI",11),BackColor=Bg,ForeColor=Color.White};
+      scope.Items.Add(Loc.T("retention_all"));scope.Items.Add(Loc.T("retention_each"));scope.SelectedIndex=RuneEngine.SeuilParSet?1:0;header.Controls.Add(scope);
+      var valuePanel=new Panel{Dock=DockStyle.Top,Height=78,BackColor=Bg};
+      var dynamicLabel=new Label{Text=Loc.T("retention_count"),AutoSize=true,Location=new Point(16,6)};
+      var number=new NumericUpDown{Minimum=10,Maximum=10000,Increment=10,Value=Math.Max(10,Math.Min(10000,RuneEngine.LimiteRunesConservees)),Location=new Point(16,30),Size=new Size(220,30),Font=new Font("Segoe UI",11),ThousandsSeparator=true};
+      var fixedLabel=new Label{Text=Loc.T("retention_score"),AutoSize=true,Location=new Point(270,6)};
+      decimal autoBase=(decimal)Math.Max(0,Math.Min(100,RuneEngine.SeuilAutoBase));decimal fixedScore=(decimal)Math.Max(0,Math.Min(100,RuneEngine.ValeurSeuilVenteFixe));
+      var fixedValue=new NumericUpDown{Minimum=0,Maximum=100,DecimalPlaces=3,Increment=.050M,Value=RuneEngine.SeuilAuto?autoBase:fixedScore,Location=new Point(270,30),Size=new Size(220,30),Font=new Font("Segoe UI",11)};
+      valuePanel.Controls.Add(dynamicLabel);valuePanel.Controls.Add(number);valuePanel.Controls.Add(fixedLabel);valuePanel.Controls.Add(fixedValue);
+      var info=new Label{Dock=DockStyle.Top,Height=52,ForeColor=Color.FromArgb(90,225,180),Font=new Font("Segoe UI Semibold",10),Padding=new Padding(16,4,16,0)};
+      var scores=new Dictionary<string,double>(StringComparer.OrdinalIgnoreCase);
+      var counts=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);
+      var lockedScore=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+      var lockedCount=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+      var above=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);
+      var dynScore=new Dictionary<string,double>(StringComparer.OrdinalIgnoreCase);
+      var autoLines=new Dictionary<string,RuneEngine.AutoSlotLine>(StringComparer.OrdinalIgnoreCase);
+      var autoRise=new Dictionary<string,int>(RuneEngine.AutoRiseMin,StringComparer.OrdinalIgnoreCase);
+      foreach(string setName in RuneEngine.AllSetNames()){
+        double setScore;int setCount;bool hasSetScore=RuneEngine.SeuilFixeParSet.TryGetValue(setName,out setScore);bool hasSetCount=RuneEngine.LimiteParSet.TryGetValue(setName,out setCount)&&setCount>0;
+        for(int slot=1;slot<=6;slot++){
+          string key=RuneEngine.SlotThresholdKey(setName,slot);double sv;int cv;
+          if(RuneEngine.SeuilFixeParSlot.TryGetValue(key,out sv)){scores[key]=sv;lockedScore.Add(key);}
+          else if(hasSetScore){scores[key]=setScore;lockedScore.Add(key);}
+          else scores[key]=RuneEngine.ValeurSeuilVenteFixe;
+          if(RuneEngine.LimiteParSlot.TryGetValue(key,out cv)&&cv>=0){counts[key]=cv;if(cv!=RuneEngine.LimiteRunesConservees)lockedCount.Add(key);}
+          else if(hasSetCount){counts[key]=setCount;lockedCount.Add(key);}
+          else counts[key]=RuneEngine.LimiteRunesConservees;
+        }
+      }
+      var grid=new DataGridView{Dock=DockStyle.Top,Height=260,BackgroundColor=Bg,ForeColor=Color.White,GridColor=Color.FromArgb(60,70,85),BorderStyle=BorderStyle.None,AllowUserToAddRows=false,AllowUserToDeleteRows=false,RowHeadersVisible=false,EnableHeadersVisualStyles=false,SelectionMode=DataGridViewSelectionMode.CellSelect,EditMode=DataGridViewEditMode.EditOnEnter,RowTemplate={Height=40},AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill,ScrollBars=ScrollBars.Vertical};
+      grid.DefaultCellStyle.BackColor=Panel;grid.DefaultCellStyle.ForeColor=Color.White;grid.DefaultCellStyle.SelectionBackColor=Color.FromArgb(60,90,120);grid.DefaultCellStyle.SelectionForeColor=Color.White;grid.ColumnHeadersDefaultCellStyle.BackColor=Color.FromArgb(30,42,58);grid.ColumnHeadersDefaultCellStyle.ForeColor=Color.White;grid.ColumnHeadersDefaultCellStyle.Font=new Font("Segoe UI Semibold",9.5f);grid.ColumnHeadersHeight=32;
+      var iconCol=new DataGridViewImageColumn{HeaderText=Loc.T("retention_col_set"),FillWeight=70,ImageLayout=DataGridViewImageCellLayout.Zoom,SortMode=DataGridViewColumnSortMode.NotSortable};
+      grid.Columns.Add(iconCol);
+      for(int slot=1;slot<=6;slot++){var col=new DataGridViewTextBoxColumn{HeaderText="Slot "+slot.ToString(CultureInfo.InvariantCulture),FillWeight=55,SortMode=DataGridViewColumnSortMode.NotSortable};col.DefaultCellStyle.Padding=new Padding(4,0,46,0);col.DefaultCellStyle.Alignment=DataGridViewContentAlignment.MiddleLeft;grid.Columns.Add(col);}
+      foreach(string setName in RuneEngine.AllSetNames()){Image icon=GetSetIcon(setName);int rowIndex=grid.Rows.Add(icon==null?(object)DBNull.Value:new Bitmap(icon),"","","","","","");grid.Rows[rowIndex].Tag=setName;grid.Rows[rowIndex].Cells[0].ToolTipText=setName;}
+      var mana=new Panel{Dock=DockStyle.Top,Height=118,BackColor=Bg};
+      var manaTitle=new Label{Text=Loc.T("retention_mana"),AutoSize=true,Location=new Point(16,8),Font=new Font("Segoe UI Semibold",12)};
+      var manaCheck=new CheckBox{Text=Loc.T("retention_mana_check"),AutoSize=true,Location=new Point(16,38),Checked=RuneEngine.ManaSaverMode,ForeColor=Color.White};
+      var marginLabel=new Label{Text=Loc.T("retention_margin"),AutoSize=true,Location=new Point(16,74)};
+      var margin=new NumericUpDown{Minimum=0,Maximum=50,DecimalPlaces=3,Increment=.250M,Value=(decimal)Math.Max(0,Math.Min(50,RuneEngine.MargePwrUpStrict)),Location=new Point(286,70),Size=new Size(220,30),Font=new Font("Segoe UI",10),Enabled=RuneEngine.ManaSaverMode};
       manaCheck.CheckedChanged+=(s,e)=>margin.Enabled=marginLabel.Enabled=manaCheck.Checked;
-      f.Controls.Add(manaTitle);f.Controls.Add(manaCheck);f.Controls.Add(marginLabel);f.Controls.Add(margin);
-      Action update=delegate{bool fixedMode=mode.SelectedIndex==1;number.Enabled=dynamicLabel.Enabled=!fixedMode;fixedValue.Enabled=fixedLabel.Enabled=fixedMode;double value=fixedMode?(double)fixedValue.Value:RuneEngine.RetentionThreshold(all,(int)number.Value);int count=all.Count(r=>r.Level>=12&&r.Grade>3&&r.Potential>=value);int eligible=RuneEngine.RetentionEligibleCount(all);info.Text=fixedMode?Loc.T("retention_fix_info",value.ToString("0.000"),count.ToString("N0")):Loc.T("retention_dyn_info",value.ToString("0.000"),eligible.ToString("N0"));};
-      mode.SelectedIndexChanged+=(s,e)=>update();number.ValueChanged+=(s,e)=>update();fixedValue.ValueChanged+=(s,e)=>update();
-      var ok=Button(Loc.T("apply"),285,352,110,Teal);var cancel=Button(Loc.T("cancel").ToUpperInvariant(),405,352,105,Color.FromArgb(80,90,105));f.Controls.Add(ok);f.Controls.Add(cancel);update();
-      ok.Click+=(s,e)=>{RuneEngine.SeuilVenteFixe=mode.SelectedIndex==1;RuneEngine.LimiteRunesConservees=(int)number.Value;RuneEngine.ValeurSeuilVenteFixe=(double)fixedValue.Value;RuneEngine.ManaSaverMode=manaCheck.Checked;RuneEngine.MargePwrUpStrict=(double)margin.Value;RuneEngine.ApplyRetentionRules(all);SaveRetentionSetting();RefreshUpgradeBadge();RefreshGrid();RefreshRetentionButton();status.Text=(RuneEngine.SeuilVenteFixe?Loc.T("status_seuil_fix",RuneEngine.SeuilApres12.ToString("0.000")):Loc.T("status_seuil_dyn",RuneEngine.SeuilApres12.ToString("0.000")))+(RuneEngine.ManaSaverMode?Loc.T("status_mana",RuneEngine.MargePwrUpStrict.ToString("0.000")):"");f.Close();};
+      mana.Controls.Add(manaTitle);mana.Controls.Add(manaCheck);mana.Controls.Add(marginLabel);mana.Controls.Add(margin);
+      var buttons=new Panel{Dock=DockStyle.Bottom,Height=56,BackColor=Bg};
+      var export=Button(Loc.T("seuil_export"),16,12,120,Color.FromArgb(80,90,105));
+      var import=Button(Loc.T("seuil_import"),150,12,120,Color.FromArgb(80,90,105));
+      var ok=Button(Loc.T("apply"),300,12,110,Teal);
+      var cancel=Button(Loc.T("cancel").ToUpperInvariant(),420,12,105,Color.FromArgb(80,90,105));
+      buttons.Controls.Add(export);buttons.Controls.Add(import);buttons.Controls.Add(ok);buttons.Controls.Add(cancel);
+      bool layingButtons=false;
+      Action layoutButtons=delegate{
+        if(layingButtons)return;
+        layingButtons=true;
+        try{
+          Button[] rowBtns=new Button[]{export,import,ok,cancel};
+          int gap=8,padL=12,padT=10,padR=12,padB=8;
+          int limit=buttons.ClientSize.Width-padR;if(limit<80)limit=80;
+          int x=padL,y=padT,rowH=0;
+          for(int i=0;i<rowBtns.Length;i++){
+            Button b=rowBtns[i];
+            int w=TextRenderer.MeasureText(b.Text,b.Font).Width+b.Padding.Horizontal+8;
+            if(w<b.MinimumSize.Width)w=b.MinimumSize.Width;
+            int h=32;
+            if(x>padL&&x+w>limit){x=padL;y+=rowH+6;rowH=0;}
+            b.AutoSize=false;b.Anchor=AnchorStyles.Top|AnchorStyles.Left;b.SetBounds(x,y,w,h);
+            x+=w+gap;if(h>rowH)rowH=h;
+          }
+          int need=y+rowH+padB;if(need<52)need=52;
+          if(buttons.Height!=need)buttons.Height=need;
+          if(mana.ClientSize.Width>0&&mana.ClientSize.Width<540){
+            margin.Location=new Point(16,96);
+            int mw=Math.Min(220,Math.Max(140,mana.ClientSize.Width-32));
+            margin.Size=new Size(mw,30);
+            if(mana.Height!=140)mana.Height=140;
+          }else if(margin.Left!=286){
+            margin.Location=new Point(286,70);margin.Size=new Size(220,30);
+            if(mana.Height!=118)mana.Height=118;
+          }
+        }finally{layingButtons=false;}
+      };
+      int shownMode=mode.SelectedIndex,shownScope=scope.SelectedIndex;bool busy=false;string badSet="";string autoPreset="";
+      Func<string,int,int> slotKeep=(setName,slot)=>all.Count(r=>r.Level>=12&&r.Grade>3&&r.Slot==slot&&string.Equals(r.Set,setName,StringComparison.OrdinalIgnoreCase)&&r.Potential+0.0000001>=RuneEngine.RetentionThreshold(all,(int)number.Value));
+      Func<bool> pull=delegate{
+        if(shownMode==2){
+          badSet="";
+          foreach(DataGridViewRow row in grid.Rows){
+            string name=Convert.ToString(row.Tag);if(string.IsNullOrEmpty(name))continue;
+            for(int slot=1;slot<=6;slot++){
+              string key=autoPreset.Length==0?RuneEngine.SlotThresholdKey(name,slot):RuneEngine.PresetQuotaKey(autoPreset,name,slot);
+              string cell=(Convert.ToString(row.Cells[slot].Value)??"").Trim();
+              if(cell.Length==0){autoRise.Remove(key);continue;}
+              int n;string raw=cell.Replace(" ","").Replace(",","").Replace(".","");
+              if(!int.TryParse(raw,NumberStyles.Integer,CultureInfo.InvariantCulture,out n)||n<1||n>500){badSet=name+" "+slot.ToString(CultureInfo.InvariantCulture);return false;}
+              autoRise[key]=n;
+            }
+          }
+          return true;
+        }
+        badSet="";bool fixedShown=shownMode==1;
+        foreach(DataGridViewRow row in grid.Rows){
+          string name=Convert.ToString(row.Tag);if(string.IsNullOrEmpty(name))continue;
+          for(int slot=1;slot<=6;slot++){
+            string key=RuneEngine.SlotThresholdKey(name,slot);string cell=(Convert.ToString(row.Cells[slot].Value)??"").Trim();
+            if(cell.Length==0){if(fixedShown)scores[key]=(double)fixedValue.Value;else counts[key]=slotKeep(name,slot);continue;}
+            if(fixedShown){double v;if(!TryDouble(cell,out v)||v<0||v>100){badSet=name+" "+slot.ToString(CultureInfo.InvariantCulture);return false;}scores[key]=v;if(shownScope==1){if(Math.Abs(v-(double)fixedValue.Value)>0.0000001)lockedScore.Add(key);else lockedScore.Remove(key);}}
+            else{int n;string raw=cell.Replace(" ","").Replace(",","").Replace(".","");if(!int.TryParse(raw,out n)||n<0||n>10000){badSet=name+" "+slot.ToString(CultureInfo.InvariantCulture);return false;}counts[key]=n;if(shownScope==1){if(n!=slotKeep(name,slot))lockedCount.Add(key);else lockedCount.Remove(key);}}
+          }
+        }
+        return true;
+      };
+      Action countAbove=delegate{
+        above.Clear();dynScore.Clear();bool fixedMode=mode.SelectedIndex!=0;
+        foreach(DataGridViewRow row in grid.Rows){
+          string name=Convert.ToString(row.Tag);if(string.IsNullOrEmpty(name))continue;
+          for(int slot=1;slot<=6;slot++){
+            string viewPreset=mode.SelectedIndex==2?autoPreset:"";
+            string key=viewPreset.Length==0?RuneEngine.SlotThresholdKey(name,slot):RuneEngine.PresetQuotaKey(viewPreset,name,slot);string cell=(Convert.ToString(row.Cells[slot].Value)??"").Trim();
+            var ranked=all.Where(r=>r.Level>=12&&r.Grade>3&&r.Slot==slot&&string.Equals(r.Set,name,StringComparison.OrdinalIgnoreCase)&&(viewPreset.Length==0||string.Equals(r.BestBuild,viewPreset,StringComparison.OrdinalIgnoreCase))&&(mode.SelectedIndex!=2||!RuneEngine.IsDeckProtected(r))).OrderByDescending(r=>r.Potential).ToList();
+            int n=0;double score=RuneEngine.SeuilQualiteMinimum;
+            if(mode.SelectedIndex==2){RuneEngine.AutoSlotLine auto;if(autoLines.TryGetValue(key,out auto)){score=auto.Threshold;n=ranked.Count(r=>r.Potential+0.0000001>=score);row.Cells[slot].ToolTipText=(auto.Fallback&&auto.RiseMin>0)?Loc.T("retention_auto_fallback",score.ToString("0.000",CultureInfo.InvariantCulture),auto.RiseMin.ToString(CultureInfo.InvariantCulture)):Loc.T("retention_auto_tip",score.ToString("0.000",CultureInfo.InvariantCulture),auto.Median.ToString("0.000",CultureInfo.InvariantCulture),auto.Spread.ToString("0.000",CultureInfo.InvariantCulture),((int)Math.Round(auto.Usefulness*100)).ToString(CultureInfo.InvariantCulture),auto.RuneCount.ToString(CultureInfo.InvariantCulture));}else row.Cells[slot].ToolTipText="";}
+            else if(fixedMode){if(TryDouble(cell,out score))n=ranked.Count(r=>r.Potential+0.0000001>=score);row.Cells[slot].ToolTipText=Loc.T("quota_above",n.ToString(CultureInfo.InvariantCulture));}
+            else{
+              int keep;string raw=cell.Replace(" ","").Replace(",","").Replace(".","");
+              if(!int.TryParse(raw,out keep)||keep<0)keep=slotKeep(name,slot);
+              if(keep<=0)score=101;
+              else if(ranked.Count>=keep)score=ranked[keep-1].Potential;
+              n=keep<=0?0:ranked.Count(r=>r.Potential+0.0000001>=score);
+              dynScore[key]=score;row.Cells[slot].ToolTipText=Loc.T("retention_dyn_cell",score.ToString("0.000",CultureInfo.InvariantCulture),n.ToString(CultureInfo.InvariantCulture));
+            }
+            above[key]=n;
+          }
+        }
+      };
+      Action writeGrid=delegate{
+        bool auto=mode.SelectedIndex==2;bool fixedMode=mode.SelectedIndex==1;
+        grid.ReadOnly=false;if(grid.Columns.Count>0)grid.Columns[0].ReadOnly=true;
+        for(int c=1;c<=6&&c<grid.Columns.Count;c++)grid.Columns[c].DefaultCellStyle.Padding=new Padding(4,0,46,0);
+        if(auto){autoLines.Clear();foreach(var kv in RuneEngine.PreviewAutoThresholds(all,(double)fixedValue.Value,autoRise))autoLines[kv.Key]=kv.Value;}
+        foreach(DataGridViewRow row in grid.Rows){
+          string name=Convert.ToString(row.Tag);if(string.IsNullOrEmpty(name))continue;
+          string viewPreset=auto?autoPreset:"";
+          for(int slot=1;slot<=6;slot++){
+            string key=viewPreset.Length==0?RuneEngine.SlotThresholdKey(name,slot):RuneEngine.PresetQuotaKey(viewPreset,name,slot);
+            if(auto){int n;row.Cells[slot].Value=autoRise.TryGetValue(key,out n)&&n>0?n.ToString(CultureInfo.InvariantCulture):"";}
+            else if(fixedMode){double v;if(!scores.TryGetValue(key,out v))v=(double)fixedValue.Value;row.Cells[slot].Value=v.ToString("0.000",CultureInfo.InvariantCulture);}
+            else{int n;if(!counts.TryGetValue(key,out n)||n<0)n=(int)number.Value;row.Cells[slot].Value=n.ToString(CultureInfo.InvariantCulture);}
+          }
+        }
+        shownMode=mode.SelectedIndex;countAbove();grid.Invalidate();
+      };
+      grid.CellPainting+=(s,e)=>{
+        if(e.RowIndex<0||e.ColumnIndex<1||e.ColumnIndex>6)return;
+        if(grid.IsCurrentCellInEditMode&&grid.CurrentCellAddress.X==e.ColumnIndex&&grid.CurrentCellAddress.Y==e.RowIndex)return;
+        e.Paint(e.ClipBounds,DataGridViewPaintParts.All);
+        string name=Convert.ToString(grid.Rows[e.RowIndex].Tag);string viewPreset=mode.SelectedIndex==2?autoPreset:"";string key=string.IsNullOrEmpty(name)?"":(viewPreset.Length==0?RuneEngine.SlotThresholdKey(name,e.ColumnIndex):RuneEngine.PresetQuotaKey(viewPreset,name,e.ColumnIndex));int n=0;double score=0;
+        if(key.Length>0)above.TryGetValue(key,out n);
+        bool showScore=false;if(mode.SelectedIndex==0&&key.Length>0&&e.CellBounds.Width>=150&&dynScore.TryGetValue(key,out score))showScore=true;
+        if(mode.SelectedIndex==2&&key.Length>0&&e.CellBounds.Width>=150){RuneEngine.AutoSlotLine line;if(autoLines.TryGetValue(key,out line)){var lineRect=new Rectangle(e.CellBounds.Right-112,e.CellBounds.Y,62,e.CellBounds.Height);TextRenderer.DrawText(e.Graphics,line.Threshold.ToString("0.000",CultureInfo.InvariantCulture),grid.Font,lineRect,Color.FromArgb(90,225,180),TextFormatFlags.Right|TextFormatFlags.VerticalCenter);}}
+        if(showScore){var scoreRect=new Rectangle(e.CellBounds.Right-112,e.CellBounds.Y,62,e.CellBounds.Height);TextRenderer.DrawText(e.Graphics,score.ToString("0.000",CultureInfo.InvariantCulture),grid.Font,scoreRect,Color.FromArgb(90,225,180),TextFormatFlags.Right|TextFormatFlags.VerticalCenter);}
+        var rect=new Rectangle(e.CellBounds.Right-46,e.CellBounds.Y,42,e.CellBounds.Height);
+        TextRenderer.DrawText(e.Graphics,n.ToString(CultureInfo.InvariantCulture),grid.Font,rect,Color.FromArgb(140,165,180),TextFormatFlags.Right|TextFormatFlags.VerticalCenter);
+        e.Handled=true;
+      };
+      Func<int> estimateEach=delegate{
+        int kept=0;bool fixedMode=mode.SelectedIndex==1;
+        foreach(DataGridViewRow row in grid.Rows){
+          string name=Convert.ToString(row.Tag);if(string.IsNullOrEmpty(name))continue;
+          for(int slot=1;slot<=6;slot++){
+            string cell=(Convert.ToString(row.Cells[slot].Value)??"").Trim();if(cell.Length==0)continue;
+            if(fixedMode){double v;if(!TryDouble(cell,out v))continue;kept+=all.Count(r=>r.Level>=12&&r.Grade>3&&r.Slot==slot&&string.Equals(r.Set,name,StringComparison.OrdinalIgnoreCase)&&r.Potential+0.0000001>=v);}
+            else{int n;string raw=cell.Replace(" ","").Replace(",","").Replace(".","");if(!int.TryParse(raw,out n)||n<0)continue;if(n<=0)continue;var ranked=all.Where(r=>r.Level>=12&&r.Grade>3&&r.Slot==slot&&string.Equals(r.Set,name,StringComparison.OrdinalIgnoreCase)).OrderByDescending(r=>r.Potential).ToList();if(ranked.Count>=n)kept+=n;else kept+=ranked.Count(r=>r.Potential+0.0000001>=RuneEngine.SeuilQualiteMinimum);}
+          }
+        }
+        return kept;
+      };
+      var presetBar=new FlowLayoutPanel{Dock=DockStyle.Top,Height=0,Visible=false,AutoScroll=true,WrapContents=true,FlowDirection=FlowDirection.LeftToRight,BackColor=Bg,Padding=new Padding(8,2,8,2)};
+      var autoPresetBtns=new List<Button>();
+      Action paintAutoPresets=delegate{foreach(Button b in autoPresetBtns){bool on=string.Equals(Convert.ToString(b.Tag)??"",autoPreset,StringComparison.Ordinal);b.FlatAppearance.BorderColor=on?CroquisOrange:Color.FromArgb(80,100,120);b.ForeColor=on?Color.White:Color.Gainsboro;}};
+      bool fitting=false;
+      Action fitInfo=delegate{
+        int w=Math.Max(160,f.ClientSize.Width-info.Padding.Horizontal-4);
+        Size sz=TextRenderer.MeasureText(info.Text??"",info.Font,new Size(w,1000),TextFormatFlags.WordBreak|TextFormatFlags.TextBoxControl);
+        int h=sz.Height+info.Padding.Vertical+8;if(h<28)h=28;if(h>240)h=240;info.Height=h;
+      };
+      Action fitGrid=delegate{
+        layoutButtons();fitInfo();
+        if(fitting||!grid.Visible)return;
+        fitting=true;
+        try{
+          int used=header.Height+info.Height+mana.Height+buttons.Height;
+          if(presetBar.Visible)used+=presetBar.Height;
+          if(valuePanel.Visible)used+=valuePanel.Height;
+          int avail=f.ClientSize.Height-used;
+          if(avail<32)avail=32;
+          int n=grid.Rows.Count;if(n<1)n=1;
+          int hh=grid.ColumnHeadersHeight;
+          int rowH=(avail-hh-4)/n;
+          if(rowH>36)rowH=36;
+          if(rowH<22)rowH=22;
+          grid.RowTemplate.Height=rowH;
+          foreach(DataGridViewRow row in grid.Rows)if(row.Height!=rowH)row.Height=rowH;
+          int need=hh+n*rowH+2;
+          grid.ScrollBars=need<=avail?ScrollBars.None:ScrollBars.Vertical;
+          grid.Height=need<=avail?need:avail;
+        }finally{fitting=false;}
+      };
+      Action refresh=delegate{
+        bool auto=mode.SelectedIndex==2;bool each=auto||scope.SelectedIndex==1;bool fixedMode=mode.SelectedIndex==1;
+        scope.Enabled=!auto;valuePanel.Visible=auto||!each;grid.Visible=each;grid.ReadOnly=false;if(grid.Columns.Count>0)grid.Columns[0].ReadOnly=true;
+        presetBar.Visible=auto;presetBar.Height=auto?104:0;if(auto)paintAutoPresets();
+        dynamicLabel.Visible=number.Visible=!auto;
+        if(auto){fixedLabel.Text=Loc.T("retention_auto_base");fixedLabel.Location=new Point(16,6);fixedValue.Location=new Point(16,30);fixedLabel.Enabled=fixedValue.Enabled=true;writeGrid();info.Text=Loc.T("retention_auto_info");}
+        else{fixedLabel.Text=Loc.T("retention_score");fixedLabel.Location=new Point(270,6);fixedValue.Location=new Point(270,30);number.Enabled=dynamicLabel.Enabled=!fixedMode;fixedValue.Enabled=fixedLabel.Enabled=fixedMode;
+        if(each){countAbove();info.Text=fixedMode?Loc.T("retention_each_fixed"):Loc.T("retention_each_dyn");}
+        else{double value=fixedMode?(double)fixedValue.Value:RuneEngine.RetentionThreshold(all,(int)number.Value);int eligible=RuneEngine.RetentionEligibleCount(all);info.Text=fixedMode?Loc.T("retention_fix_info",value.ToString("0.000")):Loc.T("retention_dyn_info",value.ToString("0.000"),eligible.ToString("N0"));}}
+        fitGrid();
+      };
+      var autoPresetChoices=new List<string>();autoPresetChoices.Add("");foreach(var p in RuneEngine.Presets)if(p!=null&&!string.IsNullOrEmpty(p.Name))autoPresetChoices.Add(p.Name);
+      foreach(string presetName in autoPresetChoices){
+        string captured=presetName;
+        var b=Button(captured.Length==0?Loc.T("quota_all"):captured,0,0,0,Color.FromArgb(80,100,120),32);
+        b.Tag=captured;b.Margin=new Padding(4,2,4,2);
+        b.Click+=(s,e)=>{grid.EndEdit();if(shownMode==2&&!pull()){MessageBox.Show(Loc.T("retention_bad",badSet),Loc.T("retention_title"),MessageBoxButtons.OK,MessageBoxIcon.Warning);return;}autoPreset=captured;paintAutoPresets();writeGrid();refresh();};
+        presetBar.Controls.Add(b);autoPresetBtns.Add(b);
+      }
+      Action snapshot=delegate{
+        foreach(string setName in RuneEngine.AllSetNames())for(int slot=1;slot<=6;slot++){string key=RuneEngine.SlotThresholdKey(setName,slot);if(!lockedScore.Contains(key))scores[key]=(double)fixedValue.Value;if(!lockedCount.Contains(key))counts[key]=slotKeep(setName,slot);}
+      };
+      mode.SelectedIndexChanged+=(s,e)=>{
+        if(busy)return;grid.EndEdit();
+        if(shownMode==2)autoBase=fixedValue.Value;else if(shownMode==1)fixedScore=fixedValue.Value;
+        if(!pull()){busy=true;mode.SelectedIndex=shownMode;busy=false;MessageBox.Show(Loc.T("retention_bad",badSet),Loc.T("retention_title"),MessageBoxButtons.OK,MessageBoxIcon.Warning);return;}
+        busy=true;fixedValue.Value=mode.SelectedIndex==2?autoBase:fixedScore;busy=false;writeGrid();refresh();
+      };
+      scope.SelectedIndexChanged+=(s,e)=>{
+        if(busy)return;grid.EndEdit();
+        if(shownScope==1&&!pull()){busy=true;scope.SelectedIndex=shownScope;busy=false;MessageBox.Show(Loc.T("retention_bad",badSet),Loc.T("retention_title"),MessageBoxButtons.OK,MessageBoxIcon.Warning);return;}
+        if(scope.SelectedIndex==1)snapshot();
+        shownScope=scope.SelectedIndex;writeGrid();refresh();
+      };
+      number.ValueChanged+=(s,e)=>refresh();fixedValue.ValueChanged+=(s,e)=>{if(busy)return;grid.EndEdit();if(shownMode==2&&!pull()){busy=true;return;}if(mode.SelectedIndex==2)autoBase=fixedValue.Value;else if(mode.SelectedIndex==1)fixedScore=fixedValue.Value;refresh();};
+      grid.CellEndEdit+=(s,e)=>{if(shownMode==2&&!pull()){MessageBox.Show(Loc.T("retention_bad",badSet),Loc.T("retention_title"),MessageBoxButtons.OK,MessageBoxIcon.Warning);return;}refresh();};
+      export.Click+=(s,e)=>{
+        grid.EndEdit();if(!pull()){MessageBox.Show(Loc.T("retention_bad",badSet),Loc.T("seuil_export_title"),MessageBoxButtons.OK,MessageBoxIcon.Warning);return;}
+        using(var d=new SaveFileDialog{Filter=Loc.T("seuil_filter"),Title=Loc.T("seuil_export_title"),FileName="rune-manager-seuil.txt",OverwritePrompt=true}){
+          if(d.ShowDialog(this)!=DialogResult.OK)return;
+          try{
+            var lines=new List<string>();
+            bool autoMode=mode.SelectedIndex==2;bool fixedMode=mode.SelectedIndex==1;
+            string head=autoMode?"AUTO\t"+((int)number.Value).ToString(CultureInfo.InvariantCulture)+"\t"+((double)fixedValue.Value).ToString(CultureInfo.InvariantCulture):(fixedMode?"FIXED\t"+((double)fixedValue.Value).ToString(CultureInfo.InvariantCulture):"DYNAMIC\t"+((int)number.Value).ToString(CultureInfo.InvariantCulture));
+            lines.Add(head+"\tMANA\t"+(manaCheck.Checked?"1":"0")+"\t"+((double)margin.Value).ToString(CultureInfo.InvariantCulture));
+            lines.Add("SCOPE\t"+(autoMode||scope.SelectedIndex==1?"SET":"ALL"));
+            foreach(string setName in RuneEngine.AllSetNames())for(int slot=1;slot<=6;slot++){string key=RuneEngine.SlotThresholdKey(setName,slot);double sv;int cv;if(!scores.TryGetValue(key,out sv))sv=(double)fixedValue.Value;if(!counts.TryGetValue(key,out cv))cv=(int)number.Value;lines.Add("SETSLOTSCORE\t"+setName+"\t"+slot.ToString(CultureInfo.InvariantCulture)+"\t"+sv.ToString(CultureInfo.InvariantCulture));lines.Add("SETSLOTCOUNT\t"+setName+"\t"+slot.ToString(CultureInfo.InvariantCulture)+"\t"+cv.ToString(CultureInfo.InvariantCulture));}
+            File.WriteAllLines(d.FileName,lines);status.Text=Loc.T("seuil_export_ok");
+          }catch(Exception ex){MessageBox.Show(Loc.T("save_settings_fail",ex.Message),Loc.T("seuil_export_title"),MessageBoxButtons.OK,MessageBoxIcon.Error);}
+        }
+      };
+      import.Click+=(s,e)=>{
+        using(var d=new OpenFileDialog{Filter=Loc.T("seuil_filter"),Title=Loc.T("seuil_import_title")}){
+          if(d.ShowDialog(this)!=DialogResult.OK)return;
+          try{
+            string[] fileLines=File.ReadAllLines(d.FileName);if(fileLines.Length==0){MessageBox.Show(Loc.T("seuil_import_bad"),Loc.T("seuil_import_title"),MessageBoxButtons.OK,MessageBoxIcon.Warning);return;}
+            string[] x=fileLines[0].Trim().Split('\t');int limit;double value;bool parsed=false;bool fixedMode=false;bool autoMode=false;bool each=false;bool sawScope=false;
+            if(x.Length>=1&&x[0]=="AUTO"){autoMode=true;parsed=true;if(x.Length>=2&&int.TryParse(x[1],out limit))number.Value=Math.Max(10,Math.Min(10000,limit));}
+            else if(x.Length>=2&&x[0]=="FIXED"&&TryDouble(x[1],out value)){fixedMode=true;parsed=true;}
+            else if(x.Length>=2&&x[0]=="DYNAMIC"&&int.TryParse(x[1],out limit)){fixedMode=false;parsed=true;}
+            else if(int.TryParse(fileLines[0].Trim(),out limit)){fixedMode=false;parsed=true;x=new[]{"DYNAMIC",limit.ToString(CultureInfo.InvariantCulture)};}
+            if(!parsed){MessageBox.Show(Loc.T("seuil_import_bad"),Loc.T("seuil_import_title"),MessageBoxButtons.OK,MessageBoxIcon.Warning);return;}
+            var nextScores=new Dictionary<string,double>(scores,StringComparer.OrdinalIgnoreCase);
+            var nextCounts=new Dictionary<string,int>(counts,StringComparer.OrdinalIgnoreCase);
+            var nextLockS=new HashSet<string>(lockedScore,StringComparer.OrdinalIgnoreCase);
+            var nextLockC=new HashSet<string>(lockedCount,StringComparer.OrdinalIgnoreCase);
+            for(int i=1;i<fileLines.Length;i++){string[] part=fileLines[i].Split('\t');if(part.Length>=2&&part[0]=="SCOPE"){each=part[1]=="SET";sawScope=true;}else if(part.Length>=4&&part[0]=="SETSLOTSCORE"){int slot;if(int.TryParse(part[2],out slot)&&slot>=1&&slot<=6&&TryDouble(part[3],out value)){string key=RuneEngine.SlotThresholdKey(part[1],slot);nextScores[key]=Math.Max(0,Math.Min(100,value));nextLockS.Add(key);}}else if(part.Length>=4&&part[0]=="SETSLOTCOUNT"){int slot;if(int.TryParse(part[2],out slot)&&slot>=1&&slot<=6&&int.TryParse(part[3],out limit)&&limit>=0){string key=RuneEngine.SlotThresholdKey(part[1],slot);nextCounts[key]=Math.Max(0,Math.Min(10000,limit));nextLockC.Add(key);}}else if(part.Length>=3&&part[0]=="SETSCORE"&&TryDouble(part[2],out value)){for(int slot=1;slot<=6;slot++){string key=RuneEngine.SlotThresholdKey(part[1],slot);if(nextLockS.Contains(key))continue;nextScores[key]=Math.Max(0,Math.Min(100,value));nextLockS.Add(key);}}else if(part.Length>=3&&part[0]=="SETCOUNT"&&int.TryParse(part[2],out limit)&&limit>=0){for(int slot=1;slot<=6;slot++){string key=RuneEngine.SlotThresholdKey(part[1],slot);if(nextLockC.Contains(key))continue;nextCounts[key]=Math.Max(0,Math.Min(10000,limit));nextLockC.Add(key);}}}
+            busy=true;
+            if(autoMode){double baseScore;if(x.Length>=3&&TryDouble(x[2],out baseScore))autoBase=(decimal)Math.Max(0,Math.Min(100,baseScore));fixedValue.Value=autoBase;}
+            else if(fixedMode){fixedValue.Value=(decimal)Math.Max(0,Math.Min(100,double.Parse(x[1].Replace(',','.'),CultureInfo.InvariantCulture)));fixedScore=fixedValue.Value;}
+            else number.Value=Math.Max(10,Math.Min(10000,int.Parse(x[1],CultureInfo.InvariantCulture)));
+            int manaIdx=Array.IndexOf(x,"MANA");double margeVal;if(manaIdx>=0&&manaIdx+2<x.Length){manaCheck.Checked=x[manaIdx+1]=="1";if(TryDouble(x[manaIdx+2],out margeVal))margin.Value=(decimal)Math.Max(0,Math.Min(50,margeVal));}
+            mode.SelectedIndex=autoMode?2:(fixedMode?1:0);if(sawScope&&!autoMode)scope.SelectedIndex=each?1:0;
+            scores.Clear();foreach(var kv in nextScores)scores[kv.Key]=kv.Value;counts.Clear();foreach(var kv in nextCounts)counts[kv.Key]=kv.Value;lockedScore.Clear();foreach(string n in nextLockS)lockedScore.Add(n);lockedCount.Clear();foreach(string n in nextLockC)lockedCount.Add(n);
+            shownMode=mode.SelectedIndex;shownScope=scope.SelectedIndex;busy=false;writeGrid();refresh();status.Text=Loc.T("seuil_import_ok");
+          }catch(Exception ex){busy=false;MessageBox.Show(Loc.T("save_settings_fail",ex.Message),Loc.T("seuil_import_title"),MessageBoxButtons.OK,MessageBoxIcon.Error);}
+        }
+      };
+      ok.Click+=(s,e)=>{
+        grid.EndEdit();if(!pull()){MessageBox.Show(Loc.T("retention_bad",badSet),Loc.T("retention_title"),MessageBoxButtons.OK,MessageBoxIcon.Warning);return;}
+        bool auto=mode.SelectedIndex==2;bool each=auto||scope.SelectedIndex==1;
+        RuneEngine.SeuilAuto=auto;RuneEngine.SeuilParSet=each;RuneEngine.SeuilVenteFixe=!auto&&mode.SelectedIndex==1;RuneEngine.LimiteRunesConservees=(int)number.Value;if(auto)RuneEngine.SeuilAutoBase=(double)fixedValue.Value;else RuneEngine.ValeurSeuilVenteFixe=(double)fixedValue.Value;RuneEngine.ManaSaverMode=manaCheck.Checked;RuneEngine.MargePwrUpStrict=(double)margin.Value;
+        RuneEngine.AutoRiseMin.Clear();foreach(var kv in autoRise)if(kv.Value>0)RuneEngine.AutoRiseMin[kv.Key]=kv.Value;
+        if(!auto){RuneEngine.SeuilFixeParSet.Clear();RuneEngine.LimiteParSet.Clear();RuneEngine.SeuilFixeParSlot.Clear();RuneEngine.LimiteParSlot.Clear();if(scope.SelectedIndex==1){foreach(var kv in scores)RuneEngine.SeuilFixeParSlot[kv.Key]=kv.Value;foreach(var kv in counts)if(kv.Value>=0)RuneEngine.LimiteParSlot[kv.Key]=kv.Value;}}
+        RuneEngine.ApplyRetentionRules(all);SaveRetentionSetting();RefreshUpgradeBadge();RefreshGrid();RefreshRetentionButton();
+        string msg=auto?Loc.T("status_seuil_auto",RuneEngine.SeuilAutoBase.ToString("0.000")):(each?Loc.T("status_seuil_set"):(RuneEngine.SeuilVenteFixe?Loc.T("status_seuil_fix",RuneEngine.SeuilApres12.ToString("0.000")):Loc.T("status_seuil_dyn",RuneEngine.SeuilApres12.ToString("0.000"))));
+        status.Text=msg+(RuneEngine.ManaSaverMode?Loc.T("status_mana",RuneEngine.MargePwrUpStrict.ToString("0.000")):"");f.Close();
+      };
       cancel.Click+=(s,e)=>f.Close();
-      OpenToolFrom(retentionButton,f,560,false);
+      if(scope.SelectedIndex==1)snapshot();
+      writeGrid();refresh();
+      f.Resize+=(s,e)=>fitGrid();
+      f.Controls.Add(mana);f.Controls.Add(info);f.Controls.Add(grid);f.Controls.Add(presetBar);f.Controls.Add(valuePanel);f.Controls.Add(header);f.Controls.Add(buttons);
+      OpenToolFrom(retentionButton,f,860,false);
     }
     void ShowRetentionSettingsLegacy(){var f=new Form{Text="Seuil dynamique",Icon=Icon,BackColor=Bg,ForeColor=Color.White,ClientSize=new Size(500,245),FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,StartPosition=FormStartPosition.CenterParent};f.Controls.Add(new Label{Text="Nombre de runes fortes à conserver",AutoSize=true,Location=new Point(28,25),Font=new Font("Segoe UI Semibold",12)});var number=new NumericUpDown{Minimum=10,Maximum=10000,Increment=10,Value=Math.Max(10,Math.Min(10000,RuneEngine.LimiteRunesConservees)),Location=new Point(30,62),Size=new Size(180,32),Font=new Font("Segoe UI",12),ThousandsSeparator=true};var threshold=new Label{AutoSize=false,Location=new Point(28,108),Size=new Size(445,72),ForeColor=Color.FromArgb(90,225,180),Font=new Font("Segoe UI Semibold",11)};Action update=delegate{int requested=(int)number.Value,eligible=RuneEngine.RetentionEligibleCount(all);double value=RuneEngine.RetentionThreshold(all,requested);threshold.Text="Seuil correspondant : "+value.ToString("0.000")+"\r\nRunes admissibles (score ≥ 8,8) : "+eligible.ToString("N0")+(eligible<requested?"\r\nQuota non rempli : seulement "+eligible.ToString("N0")+" runes admissibles.":"");threshold.ForeColor=eligible<requested?Color.FromArgb(255,190,70):Color.FromArgb(90,225,180);};number.ValueChanged+=(s,e)=>update();f.Controls.Add(number);f.Controls.Add(threshold);var ok=Button("APPLIQUER",250,195,105,Teal);var cancel=Button("ANNULER",365,195,105,Color.FromArgb(80,90,105));ok.DialogResult=DialogResult.OK;cancel.DialogResult=DialogResult.Cancel;f.Controls.Add(ok);f.Controls.Add(cancel);f.AcceptButton=ok;f.CancelButton=cancel;update();if(f.ShowDialog(this)!=DialogResult.OK)return;long topId=0;int top=grid.FirstDisplayedScrollingRowIndex;if(top>=0&&top<grid.Rows.Count){var r=grid.Rows[top].DataBoundItem as RuneRow;if(r!=null)topId=r.Id;}RuneEngine.LimiteRunesConservees=(int)number.Value;RuneEngine.ApplyRetentionRules(all);SaveRetentionSetting();SaveEngineSettings();RefreshUpgradeBadge();if(viewMode=="obtained")SortObtained();else if(viewMode=="reeval")SortReeval();else RefreshGrid();RestoreGridPosition(topId,top);RefreshRetentionButton();int eligibleNow=RuneEngine.RetentionEligibleCount(all);status.Text="Seuil dynamique : "+RuneEngine.LimiteRunesConservees.ToString("N0")+" demandées • "+eligibleNow.ToString("N0")+" admissibles • seuil "+RuneEngine.SeuilApres12.ToString("0.000");}
     void CloseLiveDecision(ref Form f){var x=f;f=null;if(x!=null&&!x.IsDisposed)try{x.Close();}catch{}}
@@ -922,6 +1398,68 @@ namespace RuneManagerModern {
       if(line.IndexOf("\"selected_rid\"",StringComparison.OrdinalIgnoreCase)>=0)CloseLiveDecision(ref runeChoiceForm);
     }
     void ShowReappraisalDecision(ReappraisalComparison c){if(reappDecisionForm!=null&&!reappDecisionForm.IsDisposed)reappDecisionForm.Close();var f=new Form{Text=Loc.T("reeval_title"),Size=new Size(540,300),StartPosition=FormStartPosition.Manual,TopMost=true,BackColor=Color.FromArgb(7,18,30),ForeColor=Color.White,FormBorderStyle=FormBorderStyle.FixedToolWindow,ShowInTaskbar=false};reappDecisionForm=f;f.FormClosed+=(s,e)=>{if(reappDecisionForm==f)reappDecisionForm=null;};var area=Screen.PrimaryScreen.WorkingArea;f.Location=new Point(area.Right-f.Width-20,area.Top+20);string verdict=c.TakeAfter?Loc.T("take_new"):Loc.T("keep_current");Color verdictColor=c.TakeAfter?Color.FromArgb(30,235,155):Color.FromArgb(255,190,60);var title=new Label{Text=verdict,ForeColor=verdictColor,Font=new Font("Segoe UI",17,FontStyle.Bold),AutoSize=false,TextAlign=ContentAlignment.MiddleCenter,Dock=DockStyle.Top,Height=52};var beforeLabel=new Label{Text=Loc.T("before")+"\r\nPotential  "+c.BeforePotential.ToString("0.000")+"\r\n"+Loc.T("preset_colon",c.BeforePreset)+"\r\n"+c.BeforeStats,Font=new Font("Segoe UI",10),AutoSize=false,Location=new Point(18,62),Size=new Size(245,155),Padding=new Padding(8),BackColor=Color.FromArgb(13,30,45)};var afterLabel=new Label{Text=Loc.T("after")+"\r\nPotential  "+c.AfterPotential.ToString("0.000")+"\r\n"+Loc.T("preset_colon",c.AfterPreset)+"\r\n"+c.AfterStats,Font=new Font("Segoe UI",10),AutoSize=false,Location=new Point(272,62),Size=new Size(245,155),Padding=new Padding(8),BackColor=Color.FromArgb(13,30,45)};var close=new Button{Text=Loc.T("close"),Location=new Point(397,228),Size=new Size(120,30),BackColor=Color.FromArgb(180,45,65),ForeColor=Color.White,FlatStyle=FlatStyle.Flat};close.Click+=(s,e)=>f.Close();f.Controls.Add(title);f.Controls.Add(beforeLabel);f.Controls.Add(afterLabel);f.Controls.Add(close);f.Show(this);}
+    void ShowHammerResult(List<long> ids){
+      if(ids==null||ids.Count==0)return;
+      var incoming=new List<long>();
+      foreach(long id in ids)if(id>0&&!incoming.Contains(id))incoming.Add(id);
+      if(incoming.Count==0)return;
+      if(!HammerBatchContinues(incoming)){hammerSlotOrder=null;hammerSeen.Clear();hammerShownIds.Clear();hammerShownIds.AddRange(incoming);}
+      bool todo=false;foreach(var r in all)if(incoming.Contains(r.Id)&&HammerNeedsDecision(r)){todo=true;break;}
+      if(!todo){ClearHammerBatch();CloseHammerQuiet();return;}
+      EnsureHammerForm();BindHammerGrid();OpenHammerDrawer();
+    }
+    bool HammerBatchContinues(List<long> incoming){if(hammerSlotOrder==null||hammerSlotOrder.Count==0)return false;var known=new HashSet<long>(hammerSlotOrder);foreach(long id in incoming)if(!known.Contains(id))return false;return true;}
+    void ClearHammerBatch(){hammerShownIds.Clear();hammerSlotOrder=null;hammerSeen.Clear();hammerBoundRows.Clear();}
+    static List<RuneRow> SortHammerRows(List<RuneRow> rows){return rows.OrderByDescending(r=>r.Stars).ThenByDescending(r=>r.Grade).ThenBy(r=>r.Slot).ThenByDescending(r=>r.Id).ToList();}
+    void RefreshOpenHammer(){if(hammerDecisionForm==null||hammerDecisionForm.IsDisposed||hammerShownIds.Count==0)return;BindHammerGrid();}
+    void EnsureHammerForm(){if(hammerDecisionForm!=null&&!hammerDecisionForm.IsDisposed)return;var f=new Form{Text=Loc.T("hammer_title",0),Icon=Icon,TopLevel=false,FormBorderStyle=FormBorderStyle.None,ShowInTaskbar=false,BackColor=Bg,ForeColor=Color.White};hammerDecisionForm=f;hammerTitle=new Label{Dock=DockStyle.Top,Height=62,TextAlign=ContentAlignment.MiddleCenter,ForeColor=Color.FromArgb(255,184,45),Font=new Font("Segoe UI Semibold",16)};hammerGrid=new BufferedGrid{Dock=DockStyle.Fill,ReadOnly=true,AllowUserToAddRows=false,AllowUserToDeleteRows=false,RowHeadersVisible=false,AutoGenerateColumns=false,BackgroundColor=Bg,GridColor=Color.FromArgb(45,65,82),SelectionMode=DataGridViewSelectionMode.FullRowSelect,AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill,RowTemplate={Height=64}};hammerGrid.EnableHeadersVisualStyles=false;hammerGrid.ColumnHeadersHeight=32;hammerGrid.ColumnHeadersDefaultCellStyle=new DataGridViewCellStyle{BackColor=Teal,ForeColor=Color.White,Font=new Font("Segoe UI Semibold",11),SelectionBackColor=Teal};hammerGrid.DefaultCellStyle=new DataGridViewCellStyle{BackColor=Bg,ForeColor=Color.White,SelectionBackColor=Color.FromArgb(26,70,83),Font=new Font("Segoe UI",10)};string[] heads={Loc.T("col_action"),Loc.T("col_rune"),Loc.T("col_main"),Loc.T("chest_subs"),Loc.T("col_potential"),Loc.T("col_preset")};string[] props={"Action","Rune","Main","Subs","Potential","Preset"};int[] widths={110,96,150,360,120,170};for(int i=0;i<heads.Length;i++){var col=new DataGridViewTextBoxColumn{HeaderText=heads[i],DataPropertyName=props[i],FillWeight=widths[i]};hammerGrid.Columns.Add(col);}hammerGrid.CellFormatting+=(s,e)=>{if(e.RowIndex<0||e.ColumnIndex<0)return;string action=Convert.ToString(hammerGrid.Rows[e.RowIndex].Cells[0].Value);if(action=="Sell"){e.CellStyle.BackColor=Color.FromArgb(82,20,22);e.CellStyle.SelectionBackColor=Color.FromArgb(120,36,40);}if(e.ColumnIndex==0){Color c=action=="Sell"?Color.FromArgb(255,110,110):Color.FromArgb(22,210,119);e.CellStyle.ForeColor=c;e.CellStyle.SelectionForeColor=c;}};for(int i=0;i<hammerGrid.Columns.Count;i++)hammerGrid.Columns[i].SortMode=DataGridViewColumnSortMode.NotSortable;hammerGrid.CellPainting+=PaintHammerRuneCell;hammerCards=new RuneCardBoard{Dock=DockStyle.Fill,BackColor=Bg,Visible=runeCardMode,IconOf=LoadCardIcon,FaceOf=LoadCardFace,PaintStat=PaintCardStatLine,PaintRecommend=PaintCardRecommendation,PresetOf=CardPreset};hammerGrid.Visible=!runeCardMode;var closeLbl=new Label{Text="✕",Size=new Size(36,36),Anchor=AnchorStyles.Top|AnchorStyles.Right,ForeColor=Color.Silver,Font=new Font("Segoe UI Semibold",12f),TextAlign=ContentAlignment.MiddleCenter,Cursor=Cursors.Hand,BackColor=Color.Transparent};
+      closeLbl.Click+=(s,e)=>CloseHammerQuiet();
+      f.Resize+=(s,e)=>{if(!f.IsDisposed)closeLbl.Location=new Point(Math.Max(0,f.ClientSize.Width-40),12);};
+      f.Controls.Add(hammerGrid);f.Controls.Add(hammerCards);f.Controls.Add(hammerTitle);f.Controls.Add(closeLbl);closeLbl.BringToFront();f.FormClosed+=(s,e)=>{if(hammerDecisionForm==f){hammerDecisionForm=null;hammerGrid=null;hammerCards=null;hammerTitle=null;ClearHammerBatch();HideHammerDrawer();}};}
+    void OpenHammerDrawer(){
+      if(hammerDecisionForm==null||hammerDecisionForm.IsDisposed||hammerDrawer==null)return;
+      if(!hammerDrawer.Controls.Contains(hammerDecisionForm)){
+        hammerDecisionForm.TopLevel=false;hammerDecisionForm.FormBorderStyle=FormBorderStyle.None;hammerDecisionForm.Dock=DockStyle.Fill;
+        hammerDrawer.Controls.Add(hammerDecisionForm);hammerDecisionForm.Visible=true;
+      }
+      hammerDrawer.Visible=true;PlaceHammerDrawer();
+    }
+    void PlaceHammerDrawer(){
+      if(hammerDrawer==null||hammerDrawer.IsDisposed||!hammerDrawer.Visible)return;
+      int x=NavRailW;
+      if(shellRoot!=null&&shellRoot.ColumnStyles.Count>0)x=(int)shellRoot.ColumnStyles[0].Width;
+      int avail=Math.Max(280,ClientSize.Width-x);
+      int w=Math.Min(860,Math.Max(560,avail-280));
+      if(w>avail-8)w=Math.Max(280,avail-8);
+      hammerDrawer.Bounds=new Rectangle(x,0,w,Math.Max(1,ClientSize.Height-24));
+      hammerDrawer.BringToFront();
+      if(leftNav!=null&&leftNav.Visible)leftNav.BringToFront();
+      FrontTour();
+    }
+    void HideHammerDrawer(){if(hammerDrawer==null||hammerDrawer.IsDisposed)return;var f=hammerDecisionForm;if(f!=null&&!f.IsDisposed&&hammerDrawer.Controls.Contains(f))hammerDrawer.Controls.Remove(f);var extra=new List<Control>();foreach(Control c in hammerDrawer.Controls)extra.Add(c);foreach(Control c in extra){hammerDrawer.Controls.Remove(c);c.Dispose();}hammerDrawer.Visible=false;}
+    void ShowQuiet(Form f){if(f==null||f.IsDisposed)return;IntPtr before=GetForegroundWindow();f.ShowInTaskbar=false;if(f.Owner==null)f.Owner=this;if(!f.Visible)f.Show();else if(f.WindowState==FormWindowState.Minimized)ShowWindow(f.Handle,4);ParkBehindGame(f,before);GiveBackFocus(before);if(IsHandleCreated)BeginInvoke(new Action(delegate{if(f.IsDisposed)return;ParkBehindGame(f,before);GiveBackFocus(before);}));}
+    void ParkBehindGame(Form f,IntPtr before){if(f==null||f.IsDisposed||!f.IsHandleCreated)return;IntPtr anchor=before;if(anchor==IntPtr.Zero||anchor==f.Handle||IsOurProcess(anchor))anchor=FindGameWindow();if(anchor==IntPtr.Zero||anchor==f.Handle)return;SetWindowPos(f.Handle,anchor,0,0,0,0,1|2|16|64);int style=GetWindowLong(f.Handle,-20);if((style&0x08000000)!=0)SetWindowLong(f.Handle,-20,style&~0x08000000);}
+    void GiveBackFocus(IntPtr before){if(before==IntPtr.Zero||IsOurProcess(before))return;IntPtr now=GetForegroundWindow();if(now==before||!IsOurProcess(now))return;keybd_event(0x12,0,0,UIntPtr.Zero);SetForegroundWindow(before);keybd_event(0x12,0,2,UIntPtr.Zero);}
+    bool IsOurProcess(IntPtr hWnd){if(hWnd==IntPtr.Zero)return false;uint pid;GetWindowThreadProcessId(hWnd,out pid);return pid==(uint)Process.GetCurrentProcess().Id;}
+    IntPtr FindGameWindow(){IntPtr best=IntPtr.Zero;int bestArea=0;EnumWindows(delegate(IntPtr h,IntPtr l){if(!IsWindowVisible(h)||IsOurProcess(h))return true;var sb=new StringBuilder(512);if(GetWindowText(h,sb,sb.Capacity)<=0)return true;if(sb.ToString().IndexOf("Summoners War",StringComparison.OrdinalIgnoreCase)<0)return true;NativeRect r;if(!GetWindowRect(h,out r))return true;int area=Math.Max(0,r.Right-r.Left)*Math.Max(0,r.Bottom-r.Top);if(area>bestArea){bestArea=area;best=h;}return true;},IntPtr.Zero);return best;}
+    void CloseHammerQuiet(){HideHammerDrawer();var f=hammerDecisionForm;if(f==null||f.IsDisposed)return;try{f.Close();}catch{}}
+    bool HammerNeedsDecision(RuneRow r){return r!=null&&(r.Action=="Sell"||(r.Action=="Pwr up"&&r.Level<12));}
+    void BindHammerGrid(){
+      if((hammerGrid==null||hammerGrid.IsDisposed)&&(hammerCards==null||hammerCards.IsDisposed))return;
+      var map=new Dictionary<long,RuneRow>();foreach(var r in all)if(!map.ContainsKey(r.Id))map[r.Id]=r;
+      if(hammerSlotOrder==null){var seeded=new List<RuneRow>();foreach(long id in hammerShownIds){RuneRow found;if(map.TryGetValue(id,out found))seeded.Add(found);}seeded=SortHammerRows(seeded);hammerSlotOrder=new List<long>();foreach(var r in seeded){hammerSlotOrder.Add(r.Id);hammerSeen[r.Id]=r;}}
+      var rows=new List<RuneRow>();var live=new List<RuneRow>();
+      foreach(long id in hammerSlotOrder){RuneRow found;if(map.TryGetValue(id,out found)){hammerSeen[id]=found;rows.Add(found);live.Add(found);}}
+      if(live.Count==0||live.Count(HammerNeedsDecision)==0){ClearHammerBatch();CloseHammerQuiet();return;}
+      hammerBoundRows.Clear();hammerBoundRows.AddRange(rows);
+      int sell=live.Count(r=>r.Action=="Sell"),pwr=live.Count(r=>r.Action=="Pwr up"),kept=live.Count(r=>r.Action=="Keep");
+      if(hammerTitle!=null)hammerTitle.Text=string.Format(Loc.T("hammer_head"),sell,pwr,kept);
+      if(hammerDecisionForm!=null)hammerDecisionForm.Text=string.Format(Loc.T("hammer_title"),rows.Count);
+      if(hammerCards!=null&&!hammerCards.IsDisposed){hammerCards.Visible=runeCardMode;hammerCards.SetRows(rows);}
+      if(hammerGrid!=null&&!hammerGrid.IsDisposed){hammerGrid.Visible=!runeCardMode;hammerGrid.DataSource=rows.Select(x=>new{Action=x.Action,Rune="",Main=x.MainDisplay,Subs=x.Subs==null?"":string.Join("  •  ",x.Subs.Select(s=>s.Display).ToArray()),Potential=x.Potential.ToString("0.000"),Preset=x.BestBuild}).ToList();}
+    }
+    void PaintHammerRuneCell(object sender,DataGridViewCellPaintingEventArgs e){if(e.RowIndex<0||e.ColumnIndex!=1||hammerGrid==null||hammerGrid.IsDisposed)return;if(e.RowIndex>=hammerBoundRows.Count)return;var r=hammerBoundRows[e.RowIndex];if(r==null)return;bool selected=(e.State&DataGridViewElementStates.Selected)!=0;e.PaintBackground(e.CellBounds,selected);e.Paint(e.CellBounds,DataGridViewPaintParts.Border);e.Graphics.InterpolationMode=InterpolationMode.HighQualityBicubic;Image preview=LoadCroquis3dPreview(r.Set,r.Slot,CroquisPaintGrade(r.Grade,r.Level),r.Ancient);if(preview!=null){int pad=r.Ancient?2:6;Size destSize=CroquisIconPaintSize(preview,r.Ancient?LoadCroquis3dPreview(r.Set,r.Slot,CroquisPaintGrade(r.Grade,r.Level),false):null,Math.Max(24,e.CellBounds.Width-pad),Math.Max(24,e.CellBounds.Height-pad));var dest=new Rectangle(e.CellBounds.X+(e.CellBounds.Width-destSize.Width)/2,e.CellBounds.Y+(e.CellBounds.Height-destSize.Height)/2,destSize.Width,destSize.Height);e.Graphics.DrawImage(preview,dest);DrawRuneCellOverlays(e.Graphics,e.CellBounds,r);}e.Handled=true;}
+    Point ClampHammerPos(Point p){Rectangle area=Screen.PrimaryScreen.WorkingArea;foreach(var s in Screen.AllScreens)if(s.WorkingArea.Contains(p)){area=s.WorkingArea;break;}int x=Math.Max(area.Left,Math.Min(p.X,area.Right-120));int y=Math.Max(area.Top,Math.Min(p.Y,area.Bottom-80));return new Point(x,y);}
     void ShowRefinementDecision(ReappraisalComparison c){if(refineDecisionForm!=null&&!refineDecisionForm.IsDisposed)refineDecisionForm.Close();var f=new Form{Text=Loc.T("refine_title"),Size=new Size(540,300),StartPosition=FormStartPosition.Manual,TopMost=true,BackColor=Color.FromArgb(7,18,30),ForeColor=Color.White,FormBorderStyle=FormBorderStyle.FixedToolWindow,ShowInTaskbar=false};refineDecisionForm=f;f.FormClosed+=(s,e)=>{if(refineDecisionForm==f)refineDecisionForm=null;};var area=Screen.PrimaryScreen.WorkingArea;f.Location=new Point(area.Right-f.Width-20,area.Top+20);string verdict=c.TakeAfter?Loc.T("take_new"):Loc.T("keep_current");Color verdictColor=c.TakeAfter?Color.FromArgb(30,235,155):Color.FromArgb(255,190,60);var title=new Label{Text=verdict,ForeColor=verdictColor,Font=new Font("Segoe UI",17,FontStyle.Bold),AutoSize=false,TextAlign=ContentAlignment.MiddleCenter,Dock=DockStyle.Top,Height=52};var beforeLabel=new Label{Text=Loc.T("before_refine")+"\r\nPotential  "+c.BeforePotential.ToString("0.000")+"\r\n"+Loc.T("preset_colon",c.BeforePreset)+"\r\n"+c.BeforeStats,Font=new Font("Segoe UI",10),AutoSize=false,Location=new Point(18,62),Size=new Size(245,155),Padding=new Padding(8),BackColor=Color.FromArgb(13,30,45)};var afterLabel=new Label{Text=Loc.T("after_refine")+"\r\nPotential  "+c.AfterPotential.ToString("0.000")+"\r\n"+Loc.T("preset_colon",c.AfterPreset)+"\r\n"+c.AfterStats,Font=new Font("Segoe UI",10),AutoSize=false,Location=new Point(272,62),Size=new Size(245,155),Padding=new Padding(8),BackColor=Color.FromArgb(13,30,45)};var close=new Button{Text=Loc.T("close"),Location=new Point(397,228),Size=new Size(120,30),BackColor=Color.FromArgb(180,45,65),ForeColor=Color.White,FlatStyle=FlatStyle.Flat};close.Click+=(s,e)=>f.Close();f.Controls.Add(title);f.Controls.Add(beforeLabel);f.Controls.Add(afterLabel);f.Controls.Add(close);f.Show(this);}
     void ShowRuneChoiceDecision(RuneChoiceComparison comparison){if(comparison==null||comparison.Choices==null||comparison.Choices.Count==0)return;
       // Sauve la signature deja consommee (RuneEngine.CompareRuneChoice l'a ajoutee) tout de
@@ -1033,11 +1571,12 @@ namespace RuneManagerModern {
       catch(UnauthorizedAccessException){pendingJson=path;jsonDebounce.Start();}
     }
     bool LoadFile(string f){return LoadFile(f,false);}
-    bool LoadFile(string f,bool restoreLive){try{UseWaitCursor=true;status.Text=Loc.T("status_importing");Application.DoEvents();var sw=Stopwatch.StartNew();hiddenUpgradeIds.Clear();RuneEngine.ResetLiveSkillUnits();all=RuneEngine.Import(f,all);LoadSavedStock(f);LoadLiveChanges(f,restoreLive);if(!restoreLive)SaveLiveChanges(true);RuneEngine.Calculate(all);if(restoreLive)LoadUpgradeCaps(f);else{upgradeCaps.Clear();craftPotentials.Clear();}RuneEngine.ApplyRetentionRules(all);currentFile=f;RememberJson(f);try{var fi=new FileInfo(f);lastAutoImport=fi.LastWriteTimeUtc;lastImportLength=fi.Length;}catch{}RefreshWorldBossSaleProtection();RefreshRtaSavedStatus(f);RefreshReappBadges();RefreshSkillUpSummary();RefreshUpgradeBadge();RefreshSpdRankBadge();FillFilters();SortObtained();QueueWorldBossRealtimeCalculation();status.Text=Loc.T("status_imported",all.Count.ToString("N0"),sw.Elapsed.TotalSeconds.ToString("0.0"),RuneEngine.LimiteRunesConservees.ToString("N0"),RuneEngine.SeuilApres12.ToString("0.###"),Path.GetFileName(f));return true;}catch(Exception ex){MessageBox.Show(Loc.T("status_import_fail",ex.Message),"Rune Manager",MessageBoxButtons.OK,MessageBoxIcon.Error);return false;}finally{UseWaitCursor=false;}}
+    bool LoadFile(string f,bool restoreLive){try{UseWaitCursor=true;status.Text=Loc.T("status_importing");Application.DoEvents();var sw=Stopwatch.StartNew();var perfLoad=Perf.T("LoadFile total");hiddenUpgradeIds.Clear();RuneEngine.ResetLiveSkillUnits();using(Perf.T("LoadFile: RuneEngine.Import"))all=RuneEngine.Import(f,all);using(Perf.T("LoadFile: LoadSavedStock"))LoadSavedStock(f);using(Perf.T("LoadFile: LoadLiveChanges"))LoadLiveChanges(f,restoreLive);if(!restoreLive)SaveLiveChanges(true);using(Perf.T("LoadFile: Calculate (2e)"))RuneEngine.Calculate(all);if(restoreLive)LoadUpgradeCaps(f);else{upgradeCaps.Clear();craftPotentials.Clear();}using(Perf.T("LoadFile: ApplyRetentionRules"))RuneEngine.ApplyRetentionRules(all);currentFile=f;using(Perf.T("LoadFile: RememberJson"))RememberJson(f);try{var fi=new FileInfo(f);lastAutoImport=fi.LastWriteTimeUtc;lastImportLength=fi.Length;}catch{}using(Perf.T("LoadFile: WB sale protection"))RefreshWorldBossSaleProtection();using(Perf.T("LoadFile: RefreshRtaSavedStatus"))RefreshRtaSavedStatus(f);RefreshReappBadges();using(Perf.T("LoadFile: RefreshSkillUpSummary"))RefreshSkillUpSummary();using(Perf.T("LoadFile: RefreshUpgradeBadge"))RefreshUpgradeBadge();using(Perf.T("LoadFile: RefreshSpdRankBadge"))RefreshSpdRankBadge();RuneEngine.ReleaseJsonCache();using(Perf.T("LoadFile: FillFilters"))FillFilters(false);using(Perf.T("LoadFile: SortObtained"))SortObtained();QueueWorldBossRealtimeCalculation();perfLoad.Dispose();status.Text=Loc.T("status_imported",all.Count.ToString("N0"),sw.Elapsed.TotalSeconds.ToString("0.0"),RuneEngine.LimiteRunesConservees.ToString("N0"),RuneEngine.SeuilApres12.ToString("0.###"),Path.GetFileName(f));return true;}catch(Exception ex){MessageBox.Show(Loc.T("status_import_fail",ex.Message),"Rune Manager",MessageBoxButtons.OK,MessageBoxIcon.Error);return false;}finally{UseWaitCursor=false;}}
     void RefreshReappBadges(){reappNormalBadge.Text="x"+RuneEngine.ReappNormal;reappAncientBadge.Text="x"+RuneEngine.ReappAncient;refinementBadge.Text="x"+RuneEngine.RefinementStones;reappNormalBadge.BringToFront();reappAncientBadge.BringToFront();refinementBadge.BringToFront();SetActionBorder(reevalButton,RuneEngine.ReappNormal>0||RuneEngine.ReappAncient>0);SetActionBorder(refinementButton,RuneEngine.RefinementStones>0);}
     void RefreshSkillUpSummary(){if(string.IsNullOrWhiteSpace(currentFile)||!File.Exists(currentFile))return;string catalog=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"assets","monsters","catalog.json");if(!File.Exists(catalog))return;try{var roster=RuneEngine.LoadSkillUpRoster(currentFile,catalog);skillGroups=RuneEngine.AnalyzeSkillUps(roster);skillFamilies=RuneEngine.AnalyzeSkillUpFamilies(roster);skillGroupsRevision++;RefreshSkillUpBadge();}catch{}}
     void RefreshSkillUpBadge(){if(string.IsNullOrWhiteSpace(currentFile)||!File.Exists(currentFile)){SetCountAlert(skillButton,skillBadge,0);return;}int count=RuneEngine.SkillUpStockIncluded(currentFile)?skillGroups.Where(x=>!hiddenSkillTargetIds.Contains(x.Target.MasterId)).Sum(x=>x.UsableUpgrades):-1;SetCountAlert(skillButton,skillBadge,count>0?count:0);}
-    void RefreshUpgradeBadge(){int count=all.Count(r=>r.Level>=12&&r.Action!="Sell"&&r.Potential>=RuneEngine.SeuilApres12&&!hiddenUpgradeIds.Contains(r.Id)&&HasAvailableImprovement(r));SetCountAlert(improveButton,improveBadge,count);}
+    void RefreshUpgradeBadge(){using(RuneEngine.StockSnapshot()){RefreshUpgradeBadgeCore();}}
+    void RefreshUpgradeBadgeCore(){int count=all.Count(r=>r.Level>=12&&r.Action!="Sell"&&r.Potential>=RuneEngine.SellThreshold(r)&&!hiddenUpgradeIds.Contains(r.Id)&&HasAvailableImprovement(r));SetCountAlert(improveButton,improveBadge,count);}
     // Notification "nouveau record SPD" : compare le SPD max actuel de chaque slot+set au
     // dernier etat vu (spdSeenBest, persiste sur disque). Si une rune montee ameliore le SPD
     // max d'un slot, ce slot compte dans le badge et le contour du bouton passe rouge — meme
@@ -1058,8 +1597,10 @@ namespace RuneManagerModern {
     // un vieux coffre. Persiste juste les signatures (memes rune_id reels tries).
     void LoadRuneChoiceSeen(){RuneEngine.SeenRuneChoices.Clear();if(!File.Exists(RuneChoiceSeenSavePath))return;try{foreach(string line in File.ReadAllLines(RuneChoiceSeenSavePath))if(!string.IsNullOrWhiteSpace(line))RuneEngine.SeenRuneChoices.Add(line.Trim());}catch{}}
     void SaveRuneChoiceSeen(){try{File.WriteAllLines(RuneChoiceSeenSavePath,RuneEngine.SeenRuneChoices);}catch{}}
-    void FillFilters(){int setI=set.SelectedIndex,slotI=slot.SelectedIndex,actionI=action.SelectedIndex,buildI=build.SelectedIndex,typeI=runeType.SelectedIndex;Fill(set,Loc.T("filter_all_sets"),all.Select(x=>x.Set));Fill(action,Loc.T("filter_all_actions"),new[]{"Keep","Pwr up","Sell"});Fill(build,Loc.T("filter_all_presets"),all.Select(x=>x.BestBuild));slot.Items.Clear();slot.Items.Add(Loc.T("filter_all_slots"));for(int i=1;i<=6;i++)slot.Items.Add("Slot "+i);runeType.Items.Clear();runeType.Items.Add(Loc.T("filter_all_runes"));runeType.Items.Add(Loc.T("filter_normal"));runeType.Items.Add(Loc.T("filter_ancient"));Action<ComboBox,int> pick=(c,i)=>{if(c.Items.Count==0)return;c.SelectedIndex=Math.Max(0,Math.Min(c.Items.Count-1,i));};pick(set,setI);pick(slot,slotI);pick(action,actionI);pick(build,buildI);pick(runeType,typeI);}
-    void Fill(ComboBox c,string first,IEnumerable<string> vals){c.Items.Clear();c.Items.Add(first);foreach(var v in vals.Where(x=>!string.IsNullOrWhiteSpace(x)).Distinct().OrderBy(x=>x))c.Items.Add(v);c.SelectedIndex=0;}
+    void FillFilters(){FillFilters(true);}
+    void FillFilters(bool refresh){bool outer=fillingFilters;fillingFilters=true;if(!outer)filterRefreshWanted=false;try{FillFiltersCore();}finally{fillingFilters=outer;}if(outer)return;if(filterRefreshWanted&&refresh)RefreshGrid();filterRefreshWanted=false;}
+    void FillFiltersCore(){int setI=set.SelectedIndex,slotI=slot.SelectedIndex,actionI=action.SelectedIndex,buildI=build.SelectedIndex,typeI=runeType.SelectedIndex;Fill(set,Loc.T("filter_all_sets"),all.Select(x=>x.Set));Fill(action,Loc.T("filter_all_actions"),new[]{"Keep","Pwr up","Sell"});Fill(build,Loc.T("filter_all_presets"),all.Select(x=>x.BestBuild));slot.Items.Clear();slot.Items.Add(Loc.T("filter_all_slots"));for(int i=1;i<=6;i++)slot.Items.Add("Slot "+i);runeType.Items.Clear();runeType.Items.Add(Loc.T("filter_all_runes"));runeType.Items.Add(Loc.T("filter_normal"));runeType.Items.Add(Loc.T("filter_ancient"));runeType.Items.Add(Loc.T("filter_decks"));Action<ComboBox,int> pick=(c,i)=>{if(c.Items.Count==0)return;c.SelectedIndex=Math.Max(0,Math.Min(c.Items.Count-1,i));};pick(set,setI);pick(slot,slotI);pick(action,actionI);pick(build,buildI);pick(runeType,typeI);}
+    void Fill(ComboBox c,string first,IEnumerable<string> vals){c.Items.Clear();c.Items.Add(first);var items=vals.Where(x=>!string.IsNullOrWhiteSpace(x)).Distinct().ToList();if(c==set)items=items.OrderBy(x=>RuneEngine.SetOrder(x)).ThenBy(x=>x,StringComparer.OrdinalIgnoreCase).ToList();else items=items.OrderBy(x=>x).ToList();foreach(var v in items)c.Items.Add(v);c.SelectedIndex=0;}
     // Demande Jeremy : bouton TRI REFINEMENT limite a ces 4 sets seulement (Violent, Swift,
     // Will, Despair), meme si CanRefine() (utilise pour le calcul global de RefinementGain)
     // reste valable pour tous les sets.
@@ -1096,16 +1637,81 @@ namespace RuneManagerModern {
       // "+9", "+12", "+0" : recherche exacte du niveau de la rune (+0 a +15) au lieu d'une
       // recherche texte substring — demande Jeremy pour filtrer par niveau precis.
       if(s.Length>0&&s[0]=='+'&&int.TryParse(s.Substring(1),out exactLevel))q=q.Where(r=>r.Level==exactLevel);
-      else if(s.Length>0)q=q.Where(r=>(r.Rune+" "+r.Main+" "+r.Innate+" "+r.Stat1+" "+r.Stat2+" "+r.Stat3+" "+r.Stat4+" "+r.Marker).IndexOf(s,StringComparison.OrdinalIgnoreCase)>=0);if(set.SelectedIndex>0)q=q.Where(r=>r.Set==(string)set.SelectedItem);if(slot.SelectedIndex>0)q=q.Where(r=>r.Slot==slot.SelectedIndex);if(action.SelectedIndex>0)q=q.Where(r=>r.Action==(string)action.SelectedItem);if(build.SelectedIndex>0)q=q.Where(r=>r.BestBuild==(string)build.SelectedItem);if(runeType.SelectedIndex==1)q=q.Where(r=>!r.Ancient);else if(runeType.SelectedIndex==2)q=q.Where(r=>r.Ancient);if(!selling&&(viewMode=="potential"||viewMode=="upgrade"))q=q.Where(r=>r.Action!="Sell");if(!selling&&viewMode=="upgrade")q=q.Where(r=>r.Potential>=RuneEngine.SeuilApres12).Where(r=>r.Level>=12).Where(r=>!hiddenUpgradeIds.Contains(r.Id)).Where(HasAvailableImprovement);if(!selling&&viewMode=="refinement")return RefinementTargetsInPriorityOrder();if(!selling&&viewMode=="reeval")return ReevalTargetsInPriorityOrder(q);return potentialDesc?q.OrderByDescending(r=>r.Potential):q.OrderBy(r=>r.Potential);}
-    void RefreshGrid(){if(grid.Columns.Count==0||grid.IsDisposed)return;RefreshWorldBossSaleProtection();ConfigureGridForView();var q=Filter().ToList();grid.AutoGenerateColumns=false;BindRuneRows(q);counters.Text=Loc.T("counters",all.Count.ToString("N0"),all.Count(x=>x.Action=="Keep").ToString("N0"),all.Count(x=>x.Action=="Pwr up").ToString("N0"),all.Count(x=>x.Action=="Sell").ToString("N0"),q.Count.ToString("N0"));PlaceFilterCounters();FitColumns();}
-    void BindRuneRows(object data){grid.RowTemplate.Height=56;grid.DataSource=null;grid.DataSource=data;ApplyRuneRowHeight();}
-    void ApplyRuneRowHeight(){if(grid.IsDisposed)return;grid.RowTemplate.Height=56;for(int i=0;i<grid.Rows.Count;i++)if(grid.Rows[i].Height!=56)grid.Rows[i].Height=56;}
-    void ConfigureGridForView(){bool refinement=viewMode=="refinement";grid.Columns[9].DataPropertyName="Potential";grid.Columns[9].HeaderText=Loc.T("col_potential");grid.Columns[10].DataPropertyName="Recommendation";grid.Columns[10].HeaderText=Loc.T("col_gem");grid.Columns[11].DataPropertyName=refinement?"RefinementPreset":"BestBuild";grid.Columns[11].HeaderText=refinement?Loc.T("col_refine_preset"):Loc.T("col_preset");}
+      else if(s.Length>0)q=q.Where(r=>(r.Rune+" "+r.Main+" "+r.Innate+" "+r.Stat1+" "+r.Stat2+" "+r.Stat3+" "+r.Stat4+" "+r.Marker).IndexOf(s,StringComparison.OrdinalIgnoreCase)>=0);if(set.SelectedIndex>0)q=q.Where(r=>r.Set==(string)set.SelectedItem);if(slot.SelectedIndex>0)q=q.Where(r=>r.Slot==slot.SelectedIndex);if(action.SelectedIndex>0)q=q.Where(r=>r.Action==(string)action.SelectedItem);if(build.SelectedIndex>0)q=q.Where(r=>r.BestBuild==(string)build.SelectedItem);if(runeType.SelectedIndex==1)q=q.Where(r=>!r.Ancient);else if(runeType.SelectedIndex==2)q=q.Where(r=>r.Ancient);else if(runeType.SelectedIndex==3)q=q.Where(r=>(r.Marker??"").IndexOf("Deck",StringComparison.OrdinalIgnoreCase)>=0);if(!selling&&(viewMode=="potential"||viewMode=="upgrade"))q=q.Where(r=>r.Action!="Sell");if(viewMode=="potential")q=q.Where(r=>r.Level>=12);if(!selling&&viewMode=="upgrade")q=q.Where(r=>r.Potential>=RuneEngine.SellThreshold(r.Set,r.Slot)).Where(r=>r.Level>=12).Where(r=>!hiddenUpgradeIds.Contains(r.Id)).Where(HasAvailableImprovement);if(viewMode=="refinement"){IEnumerable<RuneRow> refs=RefinementTargetsInPriorityOrder();if(selling)refs=refs.Where(r=>r.Action=="Sell");return refs;}if(!selling&&viewMode=="reeval")return ReevalTargetsInPriorityOrder(q);return potentialDesc?q.OrderByDescending(r=>r.Potential):q.OrderBy(r=>r.Potential);}
+    void RefreshGrid(){if(grid.Columns.Count==0||grid.IsDisposed)return;var perfRg=Perf.T("RefreshGrid");RefreshWorldBossSaleProtection();ConfigureGridForView();List<RuneRow> q;using(Perf.T("RefreshGrid: Filter"))q=Filter().ToList();grid.AutoGenerateColumns=false;using(Perf.T("RefreshGrid: BindRuneRows"))BindRuneRows(q);perfRg.Dispose();counters.Text=Loc.T("counters",all.Count.ToString("N0"),all.Count(x=>x.Action=="Keep").ToString("N0"),all.Count(x=>x.Action=="Pwr up").ToString("N0"),all.Count(x=>x.Action=="Sell").ToString("N0"),q.Count.ToString("N0"));PlaceFilterCounters();FitColumns();}
+    void AssignGameSpots(){if(all==null)return;var order=all.OrderByDescending(r=>r.Obtained).ThenByDescending(r=>r.Id).ToList();for(int i=0;i<order.Count;i++){if(order[i]==null)continue;order[i].GameSpot=string.Format(CultureInfo.InvariantCulture,Loc.T("game_spot"),i/13+1,i%13+1);}}
+    void BindRuneRows(object data){using(Perf.T("Bind: AssignGameSpots"))AssignGameSpots();grid.RowTemplate.Height=56;using(Perf.T("Bind: grid DataSource")){grid.DataSource=null;grid.DataSource=data;}using(Perf.T("Bind: ApplyRuneRowHeight"))ApplyRuneRowHeight();var list=data as List<RuneRow>;if(list==null){list=new List<RuneRow>();var en=data as System.Collections.IEnumerable;if(en!=null)foreach(object x in en){var r=x as RuneRow;if(r!=null)list.Add(r);}}using(Perf.T("Bind: cartes SetRows"))if(runeCards!=null)runeCards.SetRows(list);using(Perf.T("Bind: ApplyRuneCardMode"))ApplyRuneCardMode();}
+    void ApplyRuneCardMode(){bool showGrid=!runeCardMode;bool wasHidden=grid!=null&&!grid.Visible;if(runeCards!=null)runeCards.Visible=runeCardMode;if(grid!=null)grid.Visible=showGrid;if(cardModeButton!=null)cardModeButton.Text=Loc.T(runeCardMode?"list_view":"card_view");if(runeCardMode&&runeCards!=null)runeCards.Invalidate();if(showGrid&&wasHidden)ScheduleFitColumns();if(hammerDecisionForm!=null&&!hammerDecisionForm.IsDisposed)RefreshOpenHammer();}
+    Image LoadCardIcon(RuneRow r){if(r==null)return null;return LoadCroquis3dPreview(r.Set,r.Slot,CroquisPaintGrade(r.Grade,r.Level),r.Ancient);}
+    Image LoadCardFace(RuneRow r){if(r==null||r.EquippedMasterId<=0)return null;return WorldBossMonsterIcon(r.EquippedMasterId,"","");}
+    string CardPreset(RuneRow r){if(r==null)return "";return viewMode=="refinement"?(r.RefinementPreset??""):(r.BestBuild??"");}
+    void PaintCardStatLine(Graphics g,RuneRow r,SubStat s,Rectangle line,Font font,Color normal){
+      if(r==null||s==null)return;
+      string text=s.Display,first=text,grind="";
+      int cut=text.LastIndexOf(" (+",StringComparison.Ordinal);
+      if(cut>=0){first=text.Substring(0,cut);grind=text.Substring(cut);}
+      Color firstColor=s.Gemmed?CraftValueColor(s.Value,MaxGemViolet(s.Stat,r.Ancient),MaxGemLegendary(s.Stat,r.Ancient)):normal;
+      Color grindColor=s.Grind!=0?CraftValueColor(s.Grind,MaxGrindViolet(s.Stat,r.Ancient),MaxGrind(s.Stat,r.Ancient)):Color.FromArgb(45,210,115);
+      using(var fmt=(StringFormat)StringFormat.GenericTypographic.Clone()){
+        fmt.FormatFlags|=StringFormatFlags.MeasureTrailingSpaces|StringFormatFlags.NoWrap;
+        fmt.Alignment=StringAlignment.Near;
+        fmt.LineAlignment=StringAlignment.Center;
+        SizeF a=g.MeasureString(first,font,1000,fmt);
+        SizeF b=grind.Length==0?SizeF.Empty:g.MeasureString(grind,font,1000,fmt);
+        bool replaced=r.RecommendSource==s.Stat&&r.RecommendTarget!=s.Stat&&r.RecommendTarget.Length>0;
+        float x=line.X;
+        float y=line.Y+line.Height/2f;
+        if(!replaced&&CanUseGrind(r,s)){
+          int bw=Math.Min(line.Width+8,(int)Math.Ceiling(a.Width+b.Width)+10);
+          var border=new Rectangle(line.X-5,line.Y+1,Math.Max(12,bw),Math.Max(8,line.Height-2));
+          using(var p=new Pen(Color.FromArgb(34,211,238),1.5f))g.DrawRectangle(p,border);
+        }
+        using(var br=new SolidBrush(firstColor))g.DrawString(first,font,br,x,y,fmt);
+        if(grind.Length>0)using(var br=new SolidBrush(grindColor))g.DrawString(grind,font,br,x+a.Width,y,fmt);
+      }
+    }
+    void PaintCardRecommendation(Graphics g,RuneRow r,Rectangle line,Font font){
+      if(r==null)return;
+      string text=r.Recommendation??"";
+      if(text.Length==0)return;
+      Color normal=Color.FromArgb(236,228,210);
+      var flags=TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine|TextFormatFlags.VerticalCenter;
+      int arrow=text.IndexOf(" → ",StringComparison.Ordinal);
+      if(arrow<0){TextRenderer.DrawText(g,text,font,line,normal,flags|TextFormatFlags.EndEllipsis);return;}
+      string left=text.Substring(0,arrow),middle=" → ",right=text.Substring(arrow+3);
+      bool statChange=r.RecommendSource.Length>0&&r.RecommendTarget.Length>0&&r.RecommendSource!=r.RecommendTarget;
+      string swap=statChange?"⇄ ":"";
+      int swapW=swap.Length==0?0:TextRenderer.MeasureText(g,swap,font,new Size(int.MaxValue,line.Height),flags).Width;
+      int leftW=TextRenderer.MeasureText(g,left,font,new Size(int.MaxValue,line.Height),flags).Width;
+      int midW=TextRenderer.MeasureText(g,middle,font,new Size(int.MaxValue,line.Height),flags).Width;
+      int rightW=TextRenderer.MeasureText(g,right,font,new Size(int.MaxValue,line.Height),flags).Width;
+      int x=line.X;
+      if(r.RecommendationInStock){
+        int bw=Math.Min(line.Width,swapW+leftW+midW+rightW+12);
+        var border=new Rectangle(line.X,line.Y+2,Math.Max(12,bw),Math.Max(8,line.Height-4));
+        using(var p=new Pen(Color.FromArgb(239,68,68),1.5f))g.DrawRectangle(p,border);
+        x=border.X+6;
+      }
+      int y=line.Y,w=Math.Max(1,line.Right-x),h=line.Height;
+      if(swap.Length>0)DrawRecommendationPart(g,swap,font,Color.FromArgb(255,92,145),flags,ref x,y,ref w,h);
+      var source=r.Subs==null?null:r.Subs.FirstOrDefault(s=>s.Stat==r.RecommendSource);
+      Color leftColor=source!=null&&source.Gemmed?CraftValueColor(source.Value,MaxGemViolet(source.Stat,r.Ancient),MaxGemLegendary(source.Stat,r.Ancient)):Color.FromArgb(45,210,115);
+      double targetValue=RecommendationValue(right);
+      Color rightColor=r.RecommendTarget.Length>0?CraftValueColor(targetValue,MaxGemViolet(r.RecommendTarget,r.Ancient),MaxGemLegendary(r.RecommendTarget,r.Ancient)):normal;
+      DrawRecommendationPart(g,left,font,leftColor,flags,ref x,y,ref w,h);
+      DrawRecommendationPart(g,middle,font,normal,flags,ref x,y,ref w,h);
+      DrawRecommendationPart(g,right,font,rightColor,flags|TextFormatFlags.EndEllipsis,ref x,y,ref w,h);
+    }
+    void ShowCardUpgradeMenu(RuneRow r){if(r==null||viewMode!="upgrade")return;var menu=new ContextMenuStrip{BackColor=Panel,ForeColor=Color.White,ShowImageMargin=false,Font=new Font("Segoe UI Semibold",10)};var item=new ToolStripMenuItem(Loc.T("hide_upgrade")){ForeColor=Color.FromArgb(255,120,120)};item.Click+=(s,a)=>{hiddenUpgradeIds.Add(r.Id);RefreshUpgradeBadge();RefreshGrid();status.Text=Loc.T("hide_upgrade_done");};menu.Items.Add(item);menu.Show(Cursor.Position);}
+    // SharedRow : lire la hauteur sans "de-partager" chaque ligne (grid.Rows[i] cree un objet par ligne).
+    void ApplyRuneRowHeight(){if(grid.IsDisposed)return;grid.RowTemplate.Height=56;for(int i=0;i<grid.Rows.Count;i++)if(grid.Rows.SharedRow(i).Height!=56)grid.Rows[i].Height=56;}
+    void ConfigureGridForView(){bool refinement=viewMode=="refinement";var pot=grid.Columns["Potential"];pot.DataPropertyName="Potential";pot.HeaderText=Loc.T("col_potential");var gem=grid.Columns["Recommendation"];gem.DataPropertyName="Recommendation";gem.HeaderText=Loc.T("col_gem");var pre=grid.Columns["BestBuild"];pre.DataPropertyName=refinement?"RefinementPreset":"BestBuild";pre.HeaderText=refinement?Loc.T("col_refine_preset"):Loc.T("col_preset");}
     void SortObtained(){viewMode="obtained";potentialDesc=false;ConfigureGridForView();var q=Filter().OrderByDescending(r=>r.Obtained).ThenByDescending(r=>r.Id).ToList();BindRuneRows(q);counters.Text=Loc.T("counters",all.Count.ToString("N0"),all.Count(x=>x.Action=="Keep").ToString("N0"),all.Count(x=>x.Action=="Pwr up").ToString("N0"),all.Count(x=>x.Action=="Sell").ToString("N0"),q.Count.ToString("N0"));PlaceFilterCounters();FitColumns();status.Text=Loc.T("status_obtained",q.Count.ToString("N0"));}
     void SortReeval(){viewMode="reeval";potentialDesc=true;ConfigureGridForView();var q=Filter().ToList();BindRuneRows(q);counters.Text=Loc.T("counters_reeval",all.Count.ToString("N0"),q.Count.ToString("N0"),RuneEngine.ReappNormal,RuneEngine.ReappAncient,q.Count.ToString("N0"));PlaceFilterCounters();FitColumns();status.Text=Loc.T("status_reeval",q.Count.ToString("N0"));}
     bool HasAvailableImprovement(RuneRow r){if(r.RecommendationInStock)return true;foreach(var s in r.Subs){bool replaced=r.RecommendSource==s.Stat&&r.RecommendTarget!=s.Stat;if(!replaced&&CanUseGrind(r,s))return true;}return false;}
-    void FitColumns(){if(grid.Columns.Count==0)return;int[] caps={90,145,105,100,245,245,245,245,90,125,390,155};int vis=0;try{vis=grid.DisplayedRowCount(false);}catch{}int limit=Math.Min(grid.Rows.Count,Math.Max(36,vis+12));Font body=grid.DefaultCellStyle.Font,head=grid.ColumnHeadersDefaultCellStyle.Font;for(int c=0;c<grid.Columns.Count;c++){grid.Columns[c].AutoSizeMode=DataGridViewAutoSizeColumnMode.None;if(c==0){grid.Columns[c].Width=90;continue;}int w=TextRenderer.MeasureText(grid.Columns[c].HeaderText,head).Width+18;for(int r=0;r<limit;r++){object v=grid.Rows[r].Cells[c].Value;if(v!=null)w=Math.Max(w,TextRenderer.MeasureText(Convert.ToString(v),body).Width+12);}grid.Columns[c].Width=Math.Min(caps[c],Math.Max(62,w));}int total=grid.Columns.Cast<DataGridViewColumn>().Sum(x=>x.Width);int spare=grid.ClientSize.Width-4-total;if(spare>0){int[] grow={4,5,6,7,10};int each=spare/grow.Length;foreach(int c in grow)grid.Columns[c].Width+=each;}}
-    void FormatCell(object sender,DataGridViewCellFormattingEventArgs e){var r=grid.Rows[e.RowIndex].DataBoundItem as RuneRow;if(r==null)return;e.CellStyle.Padding=new Padding(4);bool orange=CroquisPaintGrade(r.Grade,r.Level)>=5;if(r.Action=="Sell"){e.CellStyle.BackColor=Color.FromArgb(82,20,22);if(e.ColumnIndex==0)e.CellStyle.ForeColor=orange?Color.FromArgb(255,116,22):Color.FromArgb(176,58,255);}if(e.ColumnIndex==8)e.CellStyle.ForeColor=r.Action=="Sell"?Color.FromArgb(255,110,110):Color.FromArgb(22,210,119);if(e.ColumnIndex==9)e.CellStyle.ForeColor=Color.FromArgb(116,235,184);if(e.ColumnIndex==0&&r.Action!="Sell")e.CellStyle.ForeColor=orange?Color.FromArgb(255,126,20):Color.FromArgb(183,58,255);if(e.ColumnIndex==10&&r.RecommendationInStock)e.CellStyle.ForeColor=Color.FromArgb(255,105,105);}
+    void ScheduleFitColumns(){if(grid==null||grid.IsDisposed)return;if(grid.IsHandleCreated)grid.BeginInvoke(new Action(FitColumns));else FitColumns();}
+    void FitColumns(){if(grid==null||grid.Columns.Count==0||grid.IsDisposed||!grid.Visible||grid.ClientSize.Width<80)return;int[] caps={150,90,145,105,100,245,245,245,245,90,125,390,155};int vis=0;try{vis=grid.DisplayedRowCount(false);}catch{}int limit=Math.Min(grid.Rows.Count,Math.Max(36,vis+12));Font body=grid.DefaultCellStyle.Font,head=grid.ColumnHeadersDefaultCellStyle.Font;for(int c=0;c<grid.Columns.Count;c++){grid.Columns[c].Visible=true;grid.Columns[c].AutoSizeMode=DataGridViewAutoSizeColumnMode.None;if(grid.Columns[c].Name=="Rune"){grid.Columns[c].Width=90;continue;}if(grid.Columns[c].Name=="GameSpot"){grid.Columns[c].Width=150;continue;}int w=TextRenderer.MeasureText(grid.Columns[c].HeaderText,head).Width+18;for(int r=0;r<limit;r++){object v=grid.Rows[r].Cells[c].Value;if(v!=null)w=Math.Max(w,TextRenderer.MeasureText(Convert.ToString(v),body).Width+12);}grid.Columns[c].Width=Math.Min(caps[c],Math.Max(62,w));}int total=grid.Columns.Cast<DataGridViewColumn>().Sum(x=>x.Width);int spare=grid.ClientSize.Width-4-total;if(spare>0){int[] grow={5,6,7,8,11};int each=spare/grow.Length;foreach(int c in grow)grid.Columns[c].Width+=each;}}
+    void FormatCell(object sender,DataGridViewCellFormattingEventArgs e){DataGridView view=sender as DataGridView;if(view==null)view=grid;if(view==null||view.IsDisposed||e.RowIndex<0||e.RowIndex>=view.Rows.Count)return;RuneRow r;try{r=view.Rows[e.RowIndex].DataBoundItem as RuneRow;}catch{return;}if(r==null)return;e.CellStyle.Padding=new Padding(4);bool orange=CroquisPaintGrade(r.Grade,r.Level)>=5;string col=e.ColumnIndex>=0&&e.ColumnIndex<view.Columns.Count?view.Columns[e.ColumnIndex].Name:"";if(r.Action=="Sell"){e.CellStyle.BackColor=Color.FromArgb(82,20,22);if(col=="Rune")e.CellStyle.ForeColor=orange?Color.FromArgb(255,116,22):Color.FromArgb(176,58,255);}if(col=="Action")e.CellStyle.ForeColor=r.Action=="Sell"?Color.FromArgb(255,110,110):Color.FromArgb(22,210,119);if(col=="Potential")e.CellStyle.ForeColor=Color.FromArgb(116,235,184);if(col=="Rune"&&r.Action!="Sell")e.CellStyle.ForeColor=orange?Color.FromArgb(255,126,20):Color.FromArgb(183,58,255);if(col=="Recommendation"&&r.RecommendationInStock)e.CellStyle.ForeColor=Color.FromArgb(255,105,105);}
     bool IsGrindable(string s){return s=="HP+"||s=="HP%"||s=="Atk+"||s=="Atk%"||s=="Def+"||s=="Def%"||s=="Spd";}
     double MaxGrind(string s,bool a){if(s=="HP+")return a?610:550;if(s=="Atk+"||s=="Def+")return a?34:30;if(s=="HP%"||s=="Atk%"||s=="Def%")return a?12:10;if(s=="Spd")return a?6:5;return 0;}
     double MaxGrindViolet(string s,bool a){if(s=="HP+")return a?460:400;if(s=="Atk+"||s=="Def+")return a?22:18;if(s=="HP%"||s=="Atk%"||s=="Def%")return a?9:7;if(s=="Spd")return a?5:4;return 0;}
@@ -1114,14 +1720,14 @@ namespace RuneManagerModern {
     Color CraftValueColor(double value,double violetMax,double legendaryMax){const double eps=.0001;if(legendaryMax>0&&value>=legendaryMax-eps)return Color.FromArgb(255,126,20);if(violetMax>0&&value>=violetMax-eps)return Color.FromArgb(183,58,255);return Color.FromArgb(52,160,255);}
     bool HasCraftGrade(RuneRow r,string type,string stat,int grade){return RuneEngine.StockCountDetail(r,type,stat,false,grade)>0||(!r.Ancient&&RuneEngine.StockCountDetail(r,type,stat,true,grade)>0);}
     bool CanUseGrind(RuneRow r,SubStat s){if(!IsGrindable(s.Stat))return false;if(HasCraftGrade(r,"Meule",s.Stat,5)&&s.Grind<MaxGrind(s.Stat,r.Ancient))return true;if(HasCraftGrade(r,"Meule",s.Stat,4)&&s.Grind<MaxGrindViolet(s.Stat,r.Ancient))return true;return false;}
-    void PaintCraftBorder(object sender,DataGridViewCellPaintingEventArgs e){if(grid.IsDisposed||e.RowIndex<0)return;RuneRow r;try{r=grid.Rows[e.RowIndex].DataBoundItem as RuneRow;}catch(ObjectDisposedException){return;}catch(ArgumentOutOfRangeException){return;}if(r==null)return;if(e.ColumnIndex==0){PaintRuneIcon(e,r);return;}Color? border=null;SubStat paintedStat=null;bool recommendationCell=e.ColumnIndex==10;if(e.ColumnIndex>=4&&e.ColumnIndex<=7){int i=e.ColumnIndex-4;if(i<r.Subs.Count){var s=r.Subs[i];paintedStat=s;bool replaced=r.RecommendSource==s.Stat&&r.RecommendTarget!=s.Stat;if(!replaced&&CanUseGrind(r,s))border=Color.FromArgb(34,211,238);}}else if(recommendationCell&&r.RecommendationInStock)border=Color.FromArgb(239,68,68);if(paintedStat!=null)PaintCraftText(e,r,paintedStat);else if(recommendationCell)PaintRecommendationText(e,r);else if(border.HasValue)e.Paint(e.CellBounds,DataGridViewPaintParts.All);if(border.HasValue){using(var p=new Pen(border.Value,2))e.Graphics.DrawRectangle(p,e.CellBounds.X+1,e.CellBounds.Y+1,e.CellBounds.Width-3,e.CellBounds.Height-3);}if(paintedStat!=null||recommendationCell||border.HasValue)e.Handled=true;}
+    void PaintCraftBorder(object sender,DataGridViewCellPaintingEventArgs e){DataGridView view=sender as DataGridView;if(view==null)view=grid;if(view==null||view.IsDisposed||e.RowIndex<0||e.RowIndex>=view.Rows.Count||e.ColumnIndex<0||e.ColumnIndex>=view.Columns.Count)return;RuneRow r;try{r=view.Rows[e.RowIndex].DataBoundItem as RuneRow;}catch(ObjectDisposedException){return;}catch(ArgumentOutOfRangeException){return;}if(r==null)return;string colName=view.Columns[e.ColumnIndex].Name;if(colName=="Rune"){PaintRuneIcon(view,e,r);return;}if(colName=="MoyReason"){PaintMoyReason(e,r);return;}Color? border=null;SubStat paintedStat=null;bool recommendationCell=colName=="Recommendation";int sub=colName=="Stat1"?0:colName=="Stat2"?1:colName=="Stat3"?2:colName=="Stat4"?3:-1;if(sub>=0&&sub<r.Subs.Count){var s=r.Subs[sub];paintedStat=s;bool replaced=r.RecommendSource==s.Stat&&r.RecommendTarget!=s.Stat;if(!replaced&&CanUseGrind(r,s))border=Color.FromArgb(34,211,238);}else if(recommendationCell&&r.RecommendationInStock)border=Color.FromArgb(239,68,68);if(paintedStat!=null)PaintCraftText(e,r,paintedStat);else if(recommendationCell)PaintRecommendationText(e,r);else if(border.HasValue)e.Paint(e.CellBounds,DataGridViewPaintParts.All);if(border.HasValue){using(var p=new Pen(border.Value,2))e.Graphics.DrawRectangle(p,e.CellBounds.X+1,e.CellBounds.Y+1,e.CellBounds.Width-3,e.CellBounds.Height-3);}if(paintedStat!=null||recommendationCell||border.HasValue)e.Handled=true;}
     void PaintCraftText(DataGridViewCellPaintingEventArgs e,RuneRow r,SubStat s){e.Paint(e.CellBounds,DataGridViewPaintParts.Background|DataGridViewPaintParts.Border|DataGridViewPaintParts.SelectionBackground|DataGridViewPaintParts.Focus);string text=s.Display,first=text,grind="";int cut=text.LastIndexOf(" (+",StringComparison.Ordinal);if(cut>=0){first=text.Substring(0,cut);grind=text.Substring(cut);}Color normal=e.State.HasFlag(DataGridViewElementStates.Selected)?e.CellStyle.SelectionForeColor:e.CellStyle.ForeColor;Color firstColor=s.Gemmed?CraftValueColor(s.Value,MaxGemViolet(s.Stat,r.Ancient),MaxGemLegendary(s.Stat,r.Ancient)):normal;Color grindColor=s.Grind!=0?CraftValueColor(s.Grind,MaxGrindViolet(s.Stat,r.Ancient),MaxGrind(s.Stat,r.Ancient)):Color.FromArgb(45,210,115);Font font=e.CellStyle.Font??grid.Font;var flags=TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine|TextFormatFlags.VerticalCenter;int x=e.CellBounds.X+Math.Max(4,e.CellStyle.Padding.Left),y=e.CellBounds.Y,w=Math.Max(1,e.CellBounds.Right-x-3),h=e.CellBounds.Height;TextRenderer.DrawText(e.Graphics,first,font,new Rectangle(x,y,w,h),firstColor,flags);int used=TextRenderer.MeasureText(e.Graphics,first,font,new Size(int.MaxValue,h),flags).Width;if(grind.Length>0&&used<w)TextRenderer.DrawText(e.Graphics,grind,font,new Rectangle(x+used,y,w-used,h),grindColor,flags);}
     void PaintRecommendationText(DataGridViewCellPaintingEventArgs e,RuneRow r){e.Paint(e.CellBounds,DataGridViewPaintParts.Background|DataGridViewPaintParts.Border|DataGridViewPaintParts.SelectionBackground|DataGridViewPaintParts.Focus);string text=r.Recommendation??"";Color normal=e.State.HasFlag(DataGridViewElementStates.Selected)?e.CellStyle.SelectionForeColor:e.CellStyle.ForeColor;Font font=e.CellStyle.Font??grid.Font;var flags=TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine|TextFormatFlags.VerticalCenter;int x=e.CellBounds.X+Math.Max(4,e.CellStyle.Padding.Left),y=e.CellBounds.Y,w=Math.Max(1,e.CellBounds.Right-x-3),h=e.CellBounds.Height;int arrow=text.IndexOf(" → ",StringComparison.Ordinal);if(arrow<0){TextRenderer.DrawText(e.Graphics,text,font,new Rectangle(x,y,w,h),normal,flags);return;}string left=text.Substring(0,arrow),middle=" → ",right=text.Substring(arrow+3);bool statChange=r.RecommendSource.Length>0&&r.RecommendTarget.Length>0&&r.RecommendSource!=r.RecommendTarget;if(statChange)DrawRecommendationPart(e.Graphics,"⇄ ",font,Color.FromArgb(255,92,145),flags,ref x,y,ref w,h);var source=r.Subs.FirstOrDefault(s=>s.Stat==r.RecommendSource);Color leftColor=source!=null&&source.Gemmed?CraftValueColor(source.Value,MaxGemViolet(source.Stat,r.Ancient),MaxGemLegendary(source.Stat,r.Ancient)):Color.FromArgb(45,210,115);double targetValue=RecommendationValue(right);Color rightColor=CraftValueColor(targetValue,MaxGemViolet(r.RecommendTarget,r.Ancient),MaxGemLegendary(r.RecommendTarget,r.Ancient));DrawRecommendationPart(e.Graphics,left,font,leftColor,flags,ref x,y,ref w,h);DrawRecommendationPart(e.Graphics,middle,font,normal,flags,ref x,y,ref w,h);DrawRecommendationPart(e.Graphics,right,font,rightColor,flags,ref x,y,ref w,h);}
     void DrawRecommendationPart(Graphics g,string text,Font font,Color color,TextFormatFlags flags,ref int x,int y,ref int w,int h){if(w<=0)return;TextRenderer.DrawText(g,text,font,new Rectangle(x,y,w,h),color,flags);int used=TextRenderer.MeasureText(g,text,font,new Size(int.MaxValue,h),flags).Width;x+=used;w=Math.Max(0,w-used);}
     double RecommendationValue(string text){int plus=text.LastIndexOf('+');if(plus<0)return 0;int end=plus+1;while(end<text.Length&&(char.IsDigit(text[end])||text[end]=='.'||text[end]==','))end++;double value;return double.TryParse(text.Substring(plus+1,end-plus-1).Replace(',','.'),NumberStyles.Any,CultureInfo.InvariantCulture,out value)?value:0;}
     static Color CroquisQualityColor(int grade){return RuneLogoColor(grade);}
     static int CroquisQualityKey(int grade){if(grade>=5)return 5;if(grade<=1)return 1;return grade;}
-    static int CroquisPaintGrade(int grade,int level){if(level>=15&&grade<5)return 5;return CroquisQualityKey(grade);}
+    static int CroquisPaintGrade(int grade,int level){int key=CroquisQualityKey(grade);if(level>=12&&key==4)return 5;return key;}
     Image LoadCroquis3dPreview(string setName,int slot,int grade){return LoadCroquis3dPreview(setName,slot,grade,false);}
     Image LoadCroquis3dPreview(string setName,int slot,int grade,bool ancient){
       slot=Math.Max(1,Math.Min(6,slot));
@@ -1202,19 +1808,23 @@ namespace RuneManagerModern {
       InvalidateVisibleAncientIcons();
     }
     void InvalidateVisibleAncientIcons(){
-      if(grid.IsDisposed||grid.Columns.Count==0||grid.Rows.Count==0)return;
+      InvalidateAncientIcons(grid);
+      if(moyGrid!=null&&!moyGrid.IsDisposed)InvalidateAncientIcons(moyGrid);
+    }
+    void InvalidateAncientIcons(DataGridView view){
+      if(view==null||view.IsDisposed||view.Columns.Count==0||view.Rows.Count==0)return;
       int first;
-      try{first=grid.FirstDisplayedScrollingRowIndex;}catch(ObjectDisposedException){return;}
+      try{first=view.FirstDisplayedScrollingRowIndex;}catch(ObjectDisposedException){return;}
       if(first<0)return;
       int n=0;
-      try{n=grid.DisplayedRowCount(true);}catch{return;}
+      try{n=view.DisplayedRowCount(true);}catch{return;}
       for(int i=0;i<n;i++){
         int idx=first+i;
-        if(idx<0||idx>=grid.Rows.Count)break;
+        if(idx<0||idx>=view.Rows.Count)break;
         RuneRow r;
-        try{r=grid.Rows[idx].DataBoundItem as RuneRow;}catch(ObjectDisposedException){return;}catch(ArgumentOutOfRangeException){break;}
+        try{r=view.Rows[idx].DataBoundItem as RuneRow;}catch(ObjectDisposedException){return;}catch(ArgumentOutOfRangeException){break;}
         if(r!=null&&r.Ancient){
-          try{grid.InvalidateCell(0,idx);}catch(ObjectDisposedException){return;}catch(ArgumentException){}
+          try{view.InvalidateCell(0,idx);}catch(ObjectDisposedException){return;}catch(ArgumentException){}
         }
       }
     }
@@ -1383,7 +1993,9 @@ namespace RuneManagerModern {
           int mn=r;if(gch<mn)mn=gch;if(b<mn)mn=b;
           if(mx<55||mx-mn<50||mx<120)continue;
           int lum=(r*77+gch*150+b*29)>>8;
-          int nr=tr*lum/169,ng=tg*lum/169,nb=tb*lum/169;
+          if(lum<100)lum=100;if(lum>210)lum=210;
+          int norm=162+(lum-100)*14/110;
+          int nr=tr*norm/169,ng=tg*norm/169,nb=tb*norm/169;
           if(nr>255)nr=255;if(ng>255)ng=255;if(nb>255)nb=255;
           buf[i]=(byte)nb;buf[i+1]=(byte)ng;buf[i+2]=(byte)nr;
         }
@@ -1549,6 +2161,22 @@ namespace RuneManagerModern {
       if(cached!=null)croquis3dFitByKey[k]=cached;
       return cached;
     }
+    Bitmap GridCroquis(string key,Image preview,int dw,int dh){
+      if(preview==null||dw<8||dh<8)return null;
+      string k="grid|"+key+"|"+dw.ToString(CultureInfo.InvariantCulture)+"x"+dh.ToString(CultureInfo.InvariantCulture);
+      Bitmap cached;
+      if(croquis3dFitByKey.TryGetValue(k,out cached)&&cached!=null)return cached;
+      var bmp=new Bitmap(dw,dh,PixelFormat.Format32bppArgb);
+      using(var g=Graphics.FromImage(bmp)){
+        g.Clear(Color.Transparent);
+        g.InterpolationMode=InterpolationMode.HighQualityBicubic;
+        g.PixelOffsetMode=PixelOffsetMode.HighQuality;
+        g.CompositingQuality=CompositingQuality.HighQuality;
+        g.DrawImage(preview,new Rectangle(0,0,dw,dh),0,0,preview.Width,preview.Height,GraphicsUnit.Pixel);
+      }
+      croquis3dFitByKey[k]=bmp;
+      return bmp;
+    }
     static void DrawBitmapGdi(Graphics g,Bitmap bmp,Rectangle dest){
       if(g==null||bmp==null||dest.Width<1||dest.Height<1)return;
       IntPtr hdc=IntPtr.Zero,hdcSrc=IntPtr.Zero,hBmp=IntPtr.Zero,old=IntPtr.Zero;
@@ -1566,9 +2194,9 @@ namespace RuneManagerModern {
         if(hdc!=IntPtr.Zero)g.ReleaseHdc(hdc);
       }
     }
-    private void PaintRuneIcon(DataGridViewCellPaintingEventArgs e, RuneRow r)
+    private void PaintRuneIcon(DataGridView view, DataGridViewCellPaintingEventArgs e, RuneRow r)
 		{
-			if(grid.IsDisposed){e.Handled=true;return;}
+			if(view==null||view.IsDisposed){e.Handled=true;return;}
 			try{
 			e.PaintBackground(e.CellBounds, true);
 			e.Paint(e.CellBounds, DataGridViewPaintParts.Border);
@@ -1578,7 +2206,7 @@ namespace RuneManagerModern {
 			if (preview != null)
 			{
 				int cw=e.CellBounds.Width,ch=e.CellBounds.Height;
-				if(cw<40)cw=grid.Columns[0].Width;
+				if(cw<40)cw=view.Columns.Contains("Rune")?view.Columns["Rune"].Width:90;
 				if(ch<40)ch=56;
 				int pad=r.Ancient?2:6;
 				int boxW=Math.Max(24,cw-pad),boxH=Math.Max(24,ch-pad);
@@ -1593,9 +2221,14 @@ namespace RuneManagerModern {
 					ImageAnimator.UpdateFrames(preview);
 					e.Graphics.DrawImage(preview,destPreview,0,0,preview.Width,preview.Height,GraphicsUnit.Pixel);
 				}else{
-					using(var ia=new ImageAttributes()){
-						ia.SetWrapMode(WrapMode.TileFlipXY);
-						e.Graphics.DrawImage(preview,destPreview,0,0,preview.Width,preview.Height,GraphicsUnit.Pixel,ia);
+					string iconKey="n|"+(r.Set??"")+"|"+r.Slot.ToString(CultureInfo.InvariantCulture)+"|"+CroquisPaintGrade(r.Grade,r.Level).ToString(CultureInfo.InvariantCulture);
+					Bitmap fitted=GridCroquis(iconKey,preview,dw,dh);
+					if(fitted!=null)e.Graphics.DrawImageUnscaled(fitted,dx,dy);
+					else{
+						using(var ia=new ImageAttributes()){
+							ia.SetWrapMode(WrapMode.TileFlipXY);
+							e.Graphics.DrawImage(preview,destPreview,0,0,preview.Width,preview.Height,GraphicsUnit.Pixel,ia);
+						}
 					}
 				}
 				DrawRuneCellOverlays(e.Graphics,e.CellBounds,r);
@@ -1956,7 +2589,7 @@ namespace RuneManagerModern {
       var menu=new ContextMenuStrip{BackColor=Panel,ForeColor=Color.White,ShowImageMargin=false,Font=new Font("Segoe UI Semibold",10)};var item=new ToolStripMenuItem(Loc.T("hide_upgrade")){ForeColor=Color.FromArgb(255,120,120)};item.Click+=(s,a)=>{hiddenUpgradeIds.Add(r.Id);RefreshUpgradeBadge();RefreshGrid();status.Text=Loc.T("hide_upgrade_done");};menu.Items.Add(item);menu.Show(grid,grid.PointToClient(Cursor.Position));
     }
     void GridKeyDown(object sender,KeyEventArgs e){if(e.Control&&e.KeyCode==Keys.J){e.SuppressKeyPress=true;e.Handled=true;OpenCraftMenu();}}
-    void OpenCraftMenu(){if(grid.CurrentCell==null||grid.CurrentCell.RowIndex<0)return;var r=grid.Rows[grid.CurrentCell.RowIndex].DataBoundItem as RuneRow;if(r==null)return;string type="",stat="";int col=grid.CurrentCell.ColumnIndex;if(col>=4&&col<=7){int i=col-4;if(i<r.Subs.Count){type="Meule";stat=r.Subs[i].Stat;}}else if(col==10&&r.RecommendTarget.Length>0){type="Gemme";stat=r.RecommendTarget;}if(type.Length==0||stat.Length==0){status.Text="Ctrl+J : sélectionnez une statistique ou la recommandation de gemme.";return;}if(type=="Meule"&&!IsGrindable(stat)){status.Text=stat+" ne peut pas être meulée.";return;}var menu=new ContextMenuStrip{BackColor=Panel,ForeColor=Color.White,ShowImageMargin=false,Font=new Font("Segoe UI Semibold",10)};menu.Items.Add(new ToolStripLabel(type.ToUpper()+"  •  "+r.Set+"  •  "+stat){ForeColor=Cyan});menu.Items.Add(new ToolStripSeparator());AddCraftItem(menu,r,type,stat,false,4,"SET VIOLET",Color.FromArgb(151,49,230));AddCraftItem(menu,r,type,stat,false,5,"SET LEGENDAIRE",Color.FromArgb(255,112,18));if(!r.Ancient){menu.Items.Add(new ToolStripSeparator());AddCraftItem(menu,r,type,stat,true,4,"IMM. VIOLET",Color.FromArgb(151,49,230));AddCraftItem(menu,r,type,stat,true,5,"IMM. LEGENDAIRE",Color.FromArgb(255,112,18));}Rectangle cell=grid.GetCellDisplayRectangle(col,grid.CurrentCell.RowIndex,true);menu.Show(grid,new Point(cell.Left,cell.Bottom));}
+    void OpenCraftMenu(){if(grid.CurrentCell==null||grid.CurrentCell.RowIndex<0)return;var r=grid.Rows[grid.CurrentCell.RowIndex].DataBoundItem as RuneRow;if(r==null)return;string type="",stat="";string colName=grid.Columns[grid.CurrentCell.ColumnIndex].Name;int sub=colName=="Stat1"?0:colName=="Stat2"?1:colName=="Stat3"?2:colName=="Stat4"?3:-1;if(sub>=0&&sub<r.Subs.Count){type="Meule";stat=r.Subs[sub].Stat;}else if(colName=="Recommendation"&&r.RecommendTarget.Length>0){type="Gemme";stat=r.RecommendTarget;}if(type.Length==0||stat.Length==0){status.Text="Ctrl+J : sélectionnez une statistique ou la recommandation de gemme.";return;}if(type=="Meule"&&!IsGrindable(stat)){status.Text=stat+" ne peut pas être meulée.";return;}var menu=new ContextMenuStrip{BackColor=Panel,ForeColor=Color.White,ShowImageMargin=false,Font=new Font("Segoe UI Semibold",10)};menu.Items.Add(new ToolStripLabel(type.ToUpper()+"  •  "+r.Set+"  •  "+stat){ForeColor=Cyan});menu.Items.Add(new ToolStripSeparator());AddCraftItem(menu,r,type,stat,false,4,"SET VIOLET",Color.FromArgb(151,49,230));AddCraftItem(menu,r,type,stat,false,5,"SET LEGENDAIRE",Color.FromArgb(255,112,18));if(!r.Ancient){menu.Items.Add(new ToolStripSeparator());AddCraftItem(menu,r,type,stat,true,4,"IMM. VIOLET",Color.FromArgb(151,49,230));AddCraftItem(menu,r,type,stat,true,5,"IMM. LEGENDAIRE",Color.FromArgb(255,112,18));}Rectangle cell=grid.GetCellDisplayRectangle(grid.CurrentCell.ColumnIndex,grid.CurrentCell.RowIndex,true);menu.Show(grid,new Point(cell.Left,cell.Bottom));}
     void AddCraftItem(ContextMenuStrip menu,RuneRow r,string type,string stat,bool imm,int grade,string label,Color color){int count=RuneEngine.StockCountDetail(r,type,stat,imm,grade);var item=new ToolStripMenuItem(label+"  x"+count){ForeColor=color,Enabled=count>0};item.Click+=(s,e)=>{RuneEngine.ClearStock(r,type,stat,imm,grade);if(type=="Gemme")RuneEngine.Calculate(all);RefreshAfterStockChange();int remaining=RuneEngine.StockCount(r,type,stat);status.Text=label+" "+type.ToLowerInvariant()+" "+stat+" : stock vidé — restant utilisable x"+remaining+".";};menu.Items.Add(item);}
     void RefreshAfterStockChange(){RefreshUpgradeBadge();if(viewMode=="upgrade")RefreshGrid();else grid.Invalidate(true);}
     void ShowSkillUps(){
@@ -2012,7 +2645,7 @@ namespace RuneManagerModern {
     }
     Control SkillCard(SkillUpGroup group,bool hidden,Action refresh){
       var card=new Panel{Width=575,Height=190,BackColor=hidden?Color.FromArgb(34,27,39):Color.FromArgb(13,23,36),Margin=new Padding(10),Padding=new Padding(12)};var accent=new Panel{BackColor=hidden?Color.FromArgb(115,90,125):Color.FromArgb(210,70,155),Dock=DockStyle.Left,Width=4};card.Controls.Add(accent);
-      var portrait=MonsterPicture(group.Target,82);portrait.Location=new Point(18,18);card.Controls.Add(portrait);card.Controls.Add(new Label{Text=group.Target.Name,ForeColor=Color.White,Font=new Font("Segoe UI Semibold",15),AutoSize=true,Location=new Point(112,18)});card.Controls.Add(new Label{Text=group.Target.Family+"  •  "+ElementName(group.Target.Element)+"  •  "+Loc.T("skill_native",group.Target.NaturalStars),ForeColor=Color.FromArgb(166,182,200),Font=new Font("Segoe UI",9),AutoSize=true,Location=new Point(113,50)});card.Controls.Add(new Label{Text=Loc.T("skill_usable",group.UsableUpgrades,group.UsableUpgrades>1?"s":""),ForeColor=group.UsableUpgrades>0?Color.FromArgb(80,225,160):Color.FromArgb(150,163,180),Font=new Font("Segoe UI Semibold",11),AutoSize=true,Location=new Point(113,76)});
+      var portrait=MonsterPicture(group.Target,82);portrait.Location=new Point(18,18);card.Controls.Add(portrait);string skillName=group.Target.SkillUpsToMax>0?string.Format(Loc.T("skill_progress"),group.Target.Name,group.Target.SkillUpsUsed,group.Target.SkillUpsToMax):group.Target.Name;card.Controls.Add(new Label{Text=skillName,ForeColor=Color.White,Font=new Font("Segoe UI Semibold",15),AutoSize=true,Location=new Point(112,18)});card.Controls.Add(new Label{Text=group.Target.Family+"  •  "+ElementName(group.Target.Element)+"  •  "+Loc.T("skill_native",group.Target.NaturalStars),ForeColor=Color.FromArgb(166,182,200),Font=new Font("Segoe UI",9),AutoSize=true,Location=new Point(113,50)});card.Controls.Add(new Label{Text=Loc.T("skill_usable",group.UsableUpgrades,group.UsableUpgrades>1?"s":""),ForeColor=group.UsableUpgrades>0?Color.FromArgb(80,225,160):Color.FromArgb(150,163,180),Font=new Font("Segoe UI Semibold",11),AutoSize=true,Location=new Point(113,76)});
       card.Controls.Add(new Label{Text=hidden?Loc.T("skill_hidden_card"):group.Fodders.Count>0?Loc.T("skill_fodder_ok"):Loc.T("skill_fodder_none"),ForeColor=hidden?Color.FromArgb(205,150,220):group.Fodders.Count>0?Color.FromArgb(20,184,210):Color.FromArgb(150,163,180),Font=new Font("Segoe UI Semibold",9),AutoSize=true,Location=new Point(18,113)});int x=170;var stacks=group.Fodders.GroupBy(v=>v.MasterId).Select(v=>new{Monster=v.First(),Count=v.Count()}).OrderByDescending(v=>v.Count).ThenBy(v=>v.Monster.Name).ToList();foreach(var stack in stacks.Take(6)){var fodder=stack.Monster;var pic=MonsterPicture(fodder,48);pic.Location=new Point(x,106);pic.Tag=fodder;var tip=new ToolTip();tip.SetToolTip(pic,fodder.Name+" • "+ElementName(fodder.Element)+" • "+Loc.T("skill_native",fodder.NaturalStars)+" • ×"+stack.Count);card.Controls.Add(pic);card.Controls.Add(new Label{Text="×"+stack.Count,ForeColor=Color.FromArgb(238,214,166),BackColor=Color.Transparent,Font=new Font("Segoe UI Semibold",10),TextAlign=ContentAlignment.MiddleCenter,Location=new Point(x,155),Size=new Size(48,22)});x+=62;}if(stacks.Count>6)card.Controls.Add(new Label{Text="+"+(stacks.Count-6)+" types",ForeColor=Color.White,Font=new Font("Segoe UI Semibold",10),AutoSize=true,Location=new Point(x+2,128)});var menu=new ContextMenuStrip{BackColor=Panel,ForeColor=Color.White,ShowImageMargin=false,Font=new Font("Segoe UI Semibold",10)};var toggle=new ToolStripMenuItem(hidden?Loc.T("skill_unhide"):Loc.T("skill_hide")){ForeColor=hidden?Color.FromArgb(120,230,175):Color.FromArgb(255,125,135)};toggle.Click+=(s,e)=>{if(hidden)hiddenSkillTargetIds.Remove(group.Target.MasterId);else hiddenSkillTargetIds.Add(group.Target.MasterId);SaveEngineSettings();RefreshSkillUpBadge();refresh();};menu.Items.Add(toggle);      AttachContextMenu(card,menu);return card;
     }
     Control SkillFamilyCard(SkillUpFamily fam,ToolTip tip){
@@ -2050,7 +2683,7 @@ namespace RuneManagerModern {
       // plan est sauvegardé automatiquement sous la formule courante.
       plan.Formula=WorldBossResult.CurrentFormula;return plan;}catch{return null;}}
     void SaveWorldBossPlan(WorldBossResult result){if(result==null)return;try{var saved=WorldBossSavedPlan.From(result);string path=WorldBossPlanPath(),protectedPath=Path.Combine(Path.GetDirectoryName(path),"worldboss-plan-optimise-protege.json"),temporary=path+".tmp";if(File.Exists(path)&&!File.Exists(protectedPath))File.Copy(path,protectedPath,false);File.WriteAllText(temporary,new JavaScriptSerializer{MaxJsonLength=int.MaxValue,RecursionLimit=256}.Serialize(saved));if(File.Exists(path))File.Replace(temporary,path,null);else File.Move(temporary,path);}catch(Exception ex){status.Text="Plan World Boss non sauvegardé : "+ex.Message;}}
-    void StartWorldBossRealtimeCalculation(){if(worldBossCalculating||string.IsNullOrWhiteSpace(currentFile)||!File.Exists(currentFile))return;int calculationRevision=worldBossRevision;string file=currentFile,catalog=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"assets","monsters","catalog.json");if(!File.Exists(catalog))return;string[] liveEvents=liveSavedEvents.ToArray();WorldBossResult previousPlan=worldBossLatest??LoadWorldBossPlan();worldBossCalculating=true;System.Threading.ThreadPool.QueueUserWorkItem(_=>{WorldBossResult calculated=null;Exception error=null;try{calculated=WorldBossOptimizer.Analyze(file,catalog,liveEvents,previousPlan);}catch(Exception ex){error=ex;}try{BeginInvoke((MethodInvoker)delegate{worldBossCalculating=false;if(error!=null){status.Text="Mise à jour World Boss reportée : "+error.Message;return;}if(calculated==null)return;worldBossCalculatedFile=file;worldBossLatest=calculated;RefreshWorldBossSaleProtection();SaveWorldBossPlan(calculated);if(worldBossSeen==null){worldBossSeen=calculated;worldBossChanges.Clear();}else BuildWorldBossChanges(worldBossSeen,calculated);RefreshWorldBossUpdateBadge();long wbTopId=0;int wbTop=grid.FirstDisplayedScrollingRowIndex;if(wbTop>=0&&wbTop<grid.Rows.Count){var wbVisible=grid.Rows[wbTop].DataBoundItem as RuneRow;if(wbVisible!=null)wbTopId=wbVisible.Id;}
+    void StartWorldBossRealtimeCalculation(){if(worldBossCalculating||string.IsNullOrWhiteSpace(currentFile)||!File.Exists(currentFile))return;int calculationRevision=worldBossRevision;string file=currentFile,catalog=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"assets","monsters","catalog.json");if(!File.Exists(catalog))return;string[] liveEvents=liveSavedEvents.ToArray();WorldBossResult previousPlan=worldBossLatest??LoadWorldBossPlan();worldBossCalculating=true;System.Threading.ThreadPool.QueueUserWorkItem(_=>{WorldBossResult calculated=null;Exception error=null;try{using(Perf.T("WorldBoss calcul (fond)"))calculated=WorldBossOptimizer.Analyze(file,catalog,liveEvents,previousPlan);}catch(Exception ex){error=ex;}try{BeginInvoke((MethodInvoker)delegate{worldBossCalculating=false;if(error!=null){status.Text="Mise à jour World Boss reportée : "+error.Message;return;}if(calculated==null)return;worldBossCalculatedFile=file;worldBossLatest=calculated;RefreshWorldBossSaleProtection();SaveWorldBossPlan(calculated);if(worldBossSeen==null){worldBossSeen=calculated;worldBossChanges.Clear();}else BuildWorldBossChanges(worldBossSeen,calculated);RefreshWorldBossUpdateBadge();long wbTopId=0;int wbTop=grid.FirstDisplayedScrollingRowIndex;if(wbTop>=0&&wbTop<grid.Rows.Count){var wbVisible=grid.Rows[wbTop].DataBoundItem as RuneRow;if(wbVisible!=null)wbTopId=wbVisible.Id;}
 // RefreshWorldBossSaleProtection() met a jour rune.Action en memoire (protection WB) mais
 // la grille liee au DataGridView n'est jamais repeinte : sans ce refresh, une rune WB
 // protegee reste affichee "Sell" jusqu'au prochain tri/filtre manuel. On ne rappelle PAS
@@ -2420,7 +3053,7 @@ f.ShowDialog(owner);
       var g=new BufferedGrid{Dock=DockStyle.Fill,BackgroundColor=Bg,BorderStyle=BorderStyle.None,ReadOnly=true,AllowUserToAddRows=false,AllowUserToDeleteRows=false,RowHeadersVisible=false,AutoGenerateColumns=false,SelectionMode=DataGridViewSelectionMode.FullRowSelect,MultiSelect=false,RowTemplate={Height=66},GridColor=Color.FromArgb(24,40,54)};g.EnableHeadersVisualStyles=false;g.ColumnHeadersHeight=44;g.ColumnHeadersDefaultCellStyle=new DataGridViewCellStyle{BackColor=Teal,ForeColor=Color.White,Font=new Font("Segoe UI Semibold",11),SelectionBackColor=Teal};g.DefaultCellStyle=new DataGridViewCellStyle{BackColor=Bg,ForeColor=Color.White,Font=new Font("Segoe UI",11),SelectionBackColor=Color.FromArgb(26,70,83),SelectionForeColor=Color.White,Padding=new Padding(4)};g.AlternatingRowsDefaultCellStyle=new DataGridViewCellStyle{BackColor=Color.FromArgb(10,18,29),ForeColor=Color.White,SelectionBackColor=Color.FromArgb(26,70,83)};
       g.Columns.Add(new DataGridViewImageColumn{Name="IconeSet",HeaderText="Set",DataPropertyName="IconeSet",Width=64,ImageLayout=DataGridViewImageCellLayout.Zoom});g.Columns.Add(new DataGridViewTextBoxColumn{Name="Set",HeaderText=Loc.T("stock_set"),DataPropertyName="Set",Width=210});g.Columns.Add(new DataGridViewTextBoxColumn{Name="Type",HeaderText=Loc.T("stock_type"),DataPropertyName="Type",Width=125});g.Columns.Add(new DataGridViewTextBoxColumn{Name="Stat",HeaderText=Loc.T("stock_stat"),DataPropertyName="Stat",Width=145});g.Columns.Add(new DataGridViewTextBoxColumn{Name="Qualite",HeaderText=Loc.T("stock_quality"),DataPropertyName="Qualite",Width=145});g.Columns.Add(new DataGridViewTextBoxColumn{Name="Rune",HeaderText=Loc.T("stock_rune"),DataPropertyName="Rune",Width=125});g.Columns.Add(new DataGridViewButtonColumn{Name="Vider",HeaderText=Loc.T("stock_qty"),DataPropertyName="Vider",AutoSizeMode=DataGridViewAutoSizeColumnMode.Fill,MinimumWidth=150,FlatStyle=FlatStyle.Flat,DefaultCellStyle=new DataGridViewCellStyle{BackColor=Color.FromArgb(138,35,44),ForeColor=Color.White,SelectionBackColor=Color.FromArgb(180,45,55),SelectionForeColor=Color.White,Font=new Font("Segoe UI Semibold",11),Alignment=DataGridViewContentAlignment.MiddleCenter}});
       g.CellFormatting+=(s,e)=>{var row=g.Rows[e.RowIndex].DataBoundItem as StockViewRow;if(row==null)return;if(e.ColumnIndex==4)e.CellStyle.ForeColor=(row.Source!=null&&row.Source.Grade>=5)?Color.FromArgb(255,126,20):Color.FromArgb(178,62,255);};
-      f.Controls.Add(g);g.BringToFront();Action refresh=()=>{IEnumerable<CraftStock> q=RuneEngine.Stocks.Where(x=>x.Amount>0);if(mode.SelectedIndex==1)q=q.Where(x=>!x.Ancient);else if(mode.SelectedIndex==2)q=q.Where(x=>x.Ancient);if(kind.SelectedIndex==1)q=q.Where(x=>x.Type=="Gemme");else if(kind.SelectedIndex==2)q=q.Where(x=>x.Type=="Meule");string txt=find.Text.Trim();if(txt.Length>0)q=q.Where(x=>(x.Set+" "+x.Type+" "+x.Stat+" "+x.Quality).IndexOf(txt,StringComparison.OrdinalIgnoreCase)>=0);var rows=q.OrderBy(x=>x.Ancient).ThenBy(x=>x.Set).ThenBy(x=>x.Type).ThenBy(x=>x.Stat).ThenByDescending(x=>x.Grade).Select(x=>new StockViewRow{IconeSet=GetSetIcon(x.Set),Set=x.Set+(x.Ancient?" "+Loc.T("rune_ancient"):""),Type=x.Type=="Gemme"?Loc.T("type_gem"):Loc.T("type_grind"),Stat=x.Stat,Qualite=x.Quality,Rune=x.RuneType,Quantite=x.Amount,Source=x}).ToList();g.DataSource=rows;summary.Text=Loc.T("stock_summary",rows.Sum(x=>x.Quantite).ToString("N0"),rows.Count.ToString("N0"));};g.CellContentClick+=(s,e)=>{if(e.RowIndex<0||e.ColumnIndex!=6)return;var row=g.Rows[e.RowIndex].DataBoundItem as StockViewRow;if(row==null||row.Source==null)return;var answer=MessageBox.Show(Loc.T("stock_clear_q",row.Quantite,row.Type,row.Stat,row.Set),Loc.T("stock_clear_t"),MessageBoxButtons.YesNo,MessageBoxIcon.Question);if(answer!=DialogResult.Yes)return;row.Source.Amount=0;if(row.Source!=null&&row.Source.Type=="Gemme")RuneEngine.Calculate(all);RefreshAfterStockChange();refresh();status.Text=Loc.T("stock_cleared",row.Set,row.Type,row.Stat);};mode.SelectedIndexChanged+=(s,e)=>refresh();kind.SelectedIndexChanged+=(s,e)=>refresh();find.TextChanged+=(s,e)=>refresh();refresh();liveStockRefresh=refresh;f.FormClosed+=(s,e)=>{if(liveStockRefresh==refresh)liveStockRefresh=null;};f.ShowDialog(this);
+      f.Controls.Add(g);g.BringToFront();Action refresh=()=>{IEnumerable<CraftStock> q=RuneEngine.Stocks.Where(x=>x.Amount>0);if(mode.SelectedIndex==1)q=q.Where(x=>!x.Ancient);else if(mode.SelectedIndex==2)q=q.Where(x=>x.Ancient);if(kind.SelectedIndex==1)q=q.Where(x=>x.Type=="Gemme");else if(kind.SelectedIndex==2)q=q.Where(x=>x.Type=="Meule");string txt=find.Text.Trim();if(txt.Length>0)q=q.Where(x=>(x.Set+" "+x.Type+" "+x.Stat+" "+x.Quality).IndexOf(txt,StringComparison.OrdinalIgnoreCase)>=0);var rows=q.OrderBy(x=>x.Ancient).ThenBy(x=>RuneEngine.SetOrder(x.Set)).ThenBy(x=>x.Type).ThenBy(x=>x.Stat).ThenByDescending(x=>x.Grade).Select(x=>new StockViewRow{IconeSet=GetSetIcon(x.Set),Set=x.Set+(x.Ancient?" "+Loc.T("rune_ancient"):""),Type=x.Type=="Gemme"?Loc.T("type_gem"):Loc.T("type_grind"),Stat=x.Stat,Qualite=x.Quality,Rune=x.RuneType,Quantite=x.Amount,Source=x}).ToList();g.DataSource=rows;summary.Text=Loc.T("stock_summary",rows.Sum(x=>x.Quantite).ToString("N0"),rows.Count.ToString("N0"));};g.CellContentClick+=(s,e)=>{if(e.RowIndex<0||e.ColumnIndex!=6)return;var row=g.Rows[e.RowIndex].DataBoundItem as StockViewRow;if(row==null||row.Source==null)return;var answer=MessageBox.Show(Loc.T("stock_clear_q",row.Quantite,row.Type,row.Stat,row.Set),Loc.T("stock_clear_t"),MessageBoxButtons.YesNo,MessageBoxIcon.Question);if(answer!=DialogResult.Yes)return;row.Source.Amount=0;if(row.Source!=null&&row.Source.Type=="Gemme")RuneEngine.Calculate(all);RefreshAfterStockChange();refresh();status.Text=Loc.T("stock_cleared",row.Set,row.Type,row.Stat);};mode.SelectedIndexChanged+=(s,e)=>refresh();kind.SelectedIndexChanged+=(s,e)=>refresh();find.TextChanged+=(s,e)=>refresh();refresh();liveStockRefresh=refresh;f.FormClosed+=(s,e)=>{if(liveStockRefresh==refresh)liveStockRefresh=null;};f.ShowDialog(this);
     }
     void ShowPresetsLegacy(){
       var f=new Form{Text="Paramètres des presets",Icon=Icon,BackColor=Bg,ForeColor=Color.White,Size=new Size(1500,560),MinimumSize=new Size(1100,480),StartPosition=FormStartPosition.CenterParent};
@@ -2431,18 +3064,18 @@ f.ShowDialog(owner);
     }
     void ShowCoefficients(){
       if(ToggleOffTool(coefficientButton))return;
-      var f=new Form{Text=Loc.T("coeff_title"),Icon=Icon,BackColor=Bg,ForeColor=Color.White,ClientSize=new Size(540,280),StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false};
+      var f=new Form{Text=Loc.T("coeff_title"),Icon=Icon,BackColor=Bg,ForeColor=Color.White,ClientSize=new Size(480,640),StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false};
       var bar=new Panel{Dock=DockStyle.Bottom,Height=64,BackColor=Bg};f.Controls.Add(bar);
-      var panel=new TableLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(28,18,28,8),ColumnCount=2,RowCount=3,BackColor=Bg,GrowStyle=TableLayoutPanelGrowStyle.FixedSize};
-      panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,58));
-      panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,42));
+      var panel=new TableLayoutPanel{Dock=DockStyle.Top,Height=168,Padding=new Padding(18,12,18,4),ColumnCount=2,RowCount=3,BackColor=Bg,GrowStyle=TableLayoutPanelGrowStyle.FixedSize};
+      panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,62));
+      panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,38));
       string[] names={Loc.T("coeff_ok_set"),Loc.T("coeff_bad_set"),Loc.T("coeff_sim")};
       double[] values={RuneEngine.FacteurSetAcceptable,RuneEngine.FacteurMainAcceptable,RuneEngine.SeuilApres12};
       var boxes=new List<TextBox>();
       for(int i=0;i<names.Length;i++){
         panel.RowStyles.Add(new RowStyle(SizeType.Percent,100f/3f));
-        panel.Controls.Add(new Label{Text=names[i],Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft,ForeColor=Color.Gainsboro,Font=new Font("Segoe UI",11),AutoSize=false,AutoEllipsis=true,Margin=new Padding(0,0,16,0)},0,i);
-        var host=new Panel{Dock=DockStyle.Fill,BackColor=Panel,Margin=new Padding(0,8,0,8)};
+        panel.Controls.Add(new Label{Text=names[i],Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft,ForeColor=Color.Gainsboro,Font=new Font("Segoe UI",10),AutoSize=false,AutoEllipsis=true,Margin=new Padding(0,0,12,0)},0,i);
+        var host=new Panel{Dock=DockStyle.Fill,BackColor=Panel,Margin=new Padding(0,6,0,6)};
         var box=new TextBox{Text=values[i].ToString("0.###",CultureInfo.InvariantCulture),BorderStyle=BorderStyle.None,BackColor=Panel,ForeColor=Color.White,Font=new Font("Segoe UI",11),TextAlign=HorizontalAlignment.Center,Height=20};
         Action place=()=>{box.Width=Math.Max(24,host.ClientSize.Width-16);box.Left=8;box.Top=Math.Max(0,(host.ClientSize.Height-box.Height)/2);};
         host.Resize+=(s,e)=>place();host.Click+=(s,e)=>box.Focus();
@@ -2450,29 +3083,427 @@ f.ShowDialog(owner);
         host.Controls.Add(box);place();
         boxes.Add(box);panel.Controls.Add(host,1,i);
       }
-      f.Controls.Add(panel);panel.BringToFront();
-      var save=Button(Loc.T("save_recalc"),28,14,0,Cyan,36);bar.Controls.Add(save);
-      save.Click+=(s,e)=>{var parsed=new double[3];for(int i=0;i<3;i++)if(!TryDouble(boxes[i].Text,out parsed[i])||parsed[i]<0){MessageBox.Show(Loc.T("coeff_bad",names[i]),Loc.T("coefficient"),MessageBoxButtons.OK,MessageBoxIcon.Warning);return;}RuneEngine.FacteurSetAcceptable=parsed[0];RuneEngine.FacteurMainAcceptable=parsed[1];RuneEngine.SeuilApres12=parsed[2];ApplySettingsAndClose(f,Loc.T("coeff_saved"));};
-      OpenToolFrom(coefficientButton,f,400,false);
+      var head=new Label{Text=Loc.T("setboost_head"),Dock=DockStyle.Top,Height=28,ForeColor=Color.White,Font=new Font("Segoe UI Semibold",10),Padding=new Padding(18,6,8,0)};
+      var boostGrid=new DataGridView{Dock=DockStyle.Fill,BackgroundColor=Bg,ForeColor=Color.White,GridColor=Color.FromArgb(60,70,85),BorderStyle=BorderStyle.None,AllowUserToAddRows=false,AllowUserToDeleteRows=false,RowHeadersVisible=false,AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill,ColumnHeadersHeightSizeMode=DataGridViewColumnHeadersHeightSizeMode.AutoSize,EnableHeadersVisualStyles=false,SelectionMode=DataGridViewSelectionMode.CellSelect,RowTemplate={Height=28}};
+      boostGrid.DefaultCellStyle.BackColor=Panel;boostGrid.DefaultCellStyle.ForeColor=Color.White;boostGrid.DefaultCellStyle.SelectionBackColor=Color.FromArgb(60,90,120);boostGrid.DefaultCellStyle.SelectionForeColor=Color.White;boostGrid.ColumnHeadersDefaultCellStyle.BackColor=Color.FromArgb(30,42,58);boostGrid.ColumnHeadersDefaultCellStyle.ForeColor=Color.White;
+      boostGrid.Columns.Add(new DataGridViewTextBoxColumn{HeaderText="Set",ReadOnly=true,FillWeight=70});
+      boostGrid.Columns.Add(new DataGridViewTextBoxColumn{HeaderText=Loc.T("setboost_col"),FillWeight=40});
+      foreach(string setName in RuneEngine.AllSetNames()){double pct;RuneEngine.SetPotentialBoost.TryGetValue(setName,out pct);boostGrid.Rows.Add(setName,Math.Abs(pct)<0.0001?"":pct.ToString("0.###",CultureInfo.InvariantCulture));}
+      f.Controls.Add(panel);f.Controls.Add(head);f.Controls.Add(boostGrid);boostGrid.BringToFront();
+      var save=Button(Loc.T("save_recalc"),18,14,0,Cyan,36);bar.Controls.Add(save);
+      save.Click+=(s,e)=>{
+        var parsed=new double[3];for(int i=0;i<3;i++)if(!TryDouble(boxes[i].Text,out parsed[i])||parsed[i]<0){MessageBox.Show(Loc.T("coeff_bad",names[i]),Loc.T("coefficient"),MessageBoxButtons.OK,MessageBoxIcon.Warning);return;}
+        var next=new Dictionary<string,double>(StringComparer.OrdinalIgnoreCase);
+        foreach(DataGridViewRow row in boostGrid.Rows){string setName=Convert.ToString(row.Cells[0].Value);string text=Convert.ToString(row.Cells[1].Value);if(string.IsNullOrWhiteSpace(text))continue;double pct;if(!TryDouble(text,out pct)){MessageBox.Show(Loc.T("coeff_bad",setName),Loc.T("coefficient"),MessageBoxButtons.OK,MessageBoxIcon.Warning);return;}next[setName]=pct;}
+        RuneEngine.FacteurSetAcceptable=parsed[0];RuneEngine.FacteurMainAcceptable=parsed[1];RuneEngine.SeuilApres12=parsed[2];RuneEngine.SetPotentialBoost.Clear();foreach(var kv in next)RuneEngine.SetPotentialBoost[kv.Key]=kv.Value;ApplySettingsAndClose(f,Loc.T("coeff_saved"));
+      };
+      OpenToolFrom(coefficientButton,f,460,false);
     }
     // Auto-Keep : tableau set x stat. Une rune +12 est gardee (Keep) automatiquement des
     // qu'une de ses sous-stats atteint le seuil configure pour son set, meme si son
     // Potential est sous le seuil de vente. 0/vide = desactive. Remplace l'ancien
     // mecanisme fige (SPD 22/24 selon "set premium" en dur dans PremiumKeep) par une
     // grille editable par Jeremy, sur toutes les stats et tous les sets.
-    static readonly string[] AutoKeepStats={"HP%","Atk%","Def%","Spd","Res%","Acc%","CtR%","CtD%","HP+","Atk+","Def+"};
+    static string[] AutoKeepStats{get{return RuneEngine.AutoKeepStats;}}
+    static string AutoKeepHeader(string st){return st=="Flat46Spd"?Loc.T("autokeep_flat46"):st;}
+    void ShowSlotQuota(){
+      if(ToggleOffTool(quotaButton))return;
+      var sets=RuneEngine.AllSetNames();
+      var f=new Form{Text=Loc.T("quota_title"),Icon=Icon,BackColor=Bg,ForeColor=Color.White,Size=new Size(1100,700),MinimumSize=new Size(860,420),StartPosition=FormStartPosition.CenterParent};
+      var info=new Label{Text=Loc.T("quota_info"),AutoSize=false,Height=132,Dock=DockStyle.Top,ForeColor=Color.Silver,Font=new Font("Segoe UI",9.5f),Padding=new Padding(14,8,14,4)};
+      var grid=new DataGridView{Dock=DockStyle.Fill,BackgroundColor=Bg,ForeColor=Color.White,GridColor=Color.FromArgb(60,70,85),BorderStyle=BorderStyle.None,AllowUserToAddRows=false,AllowUserToDeleteRows=false,RowHeadersVisible=false,AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill,ColumnHeadersHeightSizeMode=DataGridViewColumnHeadersHeightSizeMode.AutoSize,EnableHeadersVisualStyles=false,SelectionMode=DataGridViewSelectionMode.CellSelect,RowTemplate={Height=40}};
+      grid.DefaultCellStyle.BackColor=Panel;grid.DefaultCellStyle.ForeColor=Color.White;grid.DefaultCellStyle.SelectionBackColor=Color.FromArgb(60,90,120);grid.DefaultCellStyle.SelectionForeColor=Color.White;grid.ColumnHeadersDefaultCellStyle.BackColor=Color.FromArgb(30,42,58);grid.ColumnHeadersDefaultCellStyle.ForeColor=Color.White;grid.ColumnHeadersDefaultCellStyle.Font=new Font("Segoe UI Semibold",9.5f);
+      var above=RuneEngine.CountAboveSell(all,null);
+      string currentPreset="";
+      var editedAll=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+      var editedPreset=new Dictionary<string,Dictionary<string,string>>(StringComparer.OrdinalIgnoreCase);
+      foreach(var kv in RuneEngine.SlotQuota)if(kv.Value>0)editedAll[kv.Key]=kv.Value.ToString(CultureInfo.InvariantCulture);
+      foreach(var kv in RuneEngine.PresetSlotQuota){int bar=kv.Key.LastIndexOf('|');int bar2=bar>0?kv.Key.LastIndexOf('|',bar-1):-1;if(bar2<=0||kv.Value<=0)continue;string presetName=kv.Key.Substring(0,bar2);Dictionary<string,string> map;if(!editedPreset.TryGetValue(presetName,out map)){map=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);editedPreset[presetName]=map;}map[kv.Key.Substring(bar2+1)]=kv.Value.ToString(CultureInfo.InvariantCulture);}
+      Func<string,Dictionary<string,string>> mapFor=presetName=>{if(string.IsNullOrEmpty(presetName))return editedAll;Dictionary<string,string> map;if(!editedPreset.TryGetValue(presetName,out map)){map=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);editedPreset[presetName]=map;}return map;};
+      Action readGrid=null,writeGrid=null,paintPresetBtns=null;
+      var presetBtns=new List<Button>();
+      var presetBar=new FlowLayoutPanel{Dock=DockStyle.Top,Height=136,AutoScroll=true,WrapContents=true,FlowDirection=FlowDirection.LeftToRight,BackColor=Bg,Padding=new Padding(8,4,8,6)};
+      var setCol=new DataGridViewImageColumn{HeaderText="Set",ReadOnly=true,FillWeight=70,ImageLayout=DataGridViewImageCellLayout.Zoom};grid.Columns.Add(setCol);
+      for(int slot=1;slot<=6;slot++){var col=new DataGridViewTextBoxColumn{HeaderText="Slot "+slot.ToString(CultureInfo.InvariantCulture),FillWeight=55};col.DefaultCellStyle.Padding=new Padding(4,0,108,0);col.DefaultCellStyle.Alignment=DataGridViewContentAlignment.MiddleLeft;grid.Columns.Add(col);}
+      foreach(string setName in sets){
+        var icon=GetSetIcon(setName);
+        var values=new object[7];values[0]=icon==null?(object)DBNull.Value:new Bitmap(icon);
+        int rowIndex=grid.Rows.Add(values);grid.Rows[rowIndex].Tag=setName;grid.Rows[rowIndex].Cells[0].ToolTipText=setName;
+      }
+      readGrid=()=>{
+        grid.EndEdit();
+        var dest=mapFor(currentPreset);dest.Clear();
+        foreach(DataGridViewRow row in grid.Rows){
+          string setName=Convert.ToString(row.Tag);if(string.IsNullOrEmpty(setName))continue;
+          for(int slot=1;slot<=6;slot++){string text=(Convert.ToString(row.Cells[slot].Value)??"").Trim();if(text.Length>0)dest[setName+"|"+slot.ToString(CultureInfo.InvariantCulture)]=text;}
+        }
+      };
+      Func<string,int,double> cellCut=(setName,slot)=>{double v;if(!string.IsNullOrEmpty(currentPreset)&&RuneEngine.SeuilEffectif.TryGetValue(RuneEngine.PresetQuotaKey(currentPreset,setName,slot),out v))return v;if(RuneEngine.SeuilEffectif.TryGetValue(RuneEngine.SlotThresholdKey(setName,slot),out v))return v;return RuneEngine.SeuilApres12;};
+      Func<double,string> cutText=v=>{string t=v.ToString("0.000",CultureInfo.InvariantCulture);if(!Loc.En)t=t.Replace('.',',');return t;};
+      writeGrid=()=>{
+        above=string.IsNullOrEmpty(currentPreset)?RuneEngine.CountAboveSell(all,null):RuneEngine.CountAboveSell(all,currentPreset);
+        var src=mapFor(currentPreset);
+        foreach(DataGridViewRow row in grid.Rows){
+          string setName=Convert.ToString(row.Tag);if(string.IsNullOrEmpty(setName))continue;
+          for(int slot=1;slot<=6;slot++){string key=setName+"|"+slot.ToString(CultureInfo.InvariantCulture);string text;if(!src.TryGetValue(key,out text)||text==null)text="";row.Cells[slot].Value=text;int n;above.TryGetValue(key,out n);row.Cells[slot].ToolTipText=Loc.T("quota_cell_tip",text.Length==0?"—":text,cutText(cellCut(setName,slot)),n.ToString(CultureInfo.InvariantCulture));}
+        }
+        grid.Invalidate();
+      };
+      paintPresetBtns=()=>{foreach(Button b in presetBtns){bool on=string.Equals(Convert.ToString(b.Tag)??"",currentPreset,StringComparison.Ordinal);b.FlatAppearance.BorderColor=on?CroquisOrange:Color.FromArgb(80,100,120);b.ForeColor=on?Color.White:Color.Gainsboro;}};
+      var presetChoices=new List<string>();presetChoices.Add("");foreach(var p in RuneEngine.Presets)if(p!=null&&!string.IsNullOrEmpty(p.Name))presetChoices.Add(p.Name);
+      foreach(string presetName in presetChoices){
+        string captured=presetName;
+        var b=Button(captured.Length==0?Loc.T("quota_all"):captured,0,0,0,Color.FromArgb(80,100,120),32);
+        b.Tag=captured;b.Margin=new Padding(4,4,4,4);
+        b.Click+=(s,e)=>{readGrid();currentPreset=captured;writeGrid();paintPresetBtns();};
+        presetBar.Controls.Add(b);presetBtns.Add(b);
+      }
+      writeGrid();paintPresetBtns();
+      grid.CellPainting+=(s,e)=>{
+        if(e.RowIndex<0||e.ColumnIndex<1||e.ColumnIndex>6)return;
+        if(grid.IsCurrentCellInEditMode&&grid.CurrentCellAddress.X==e.ColumnIndex&&grid.CurrentCellAddress.Y==e.RowIndex)return;
+        e.Paint(e.ClipBounds,DataGridViewPaintParts.Background|DataGridViewPaintParts.Border|DataGridViewPaintParts.SelectionBackground);
+        string quota=Convert.ToString(grid.Rows[e.RowIndex].Cells[e.ColumnIndex].Value)??"";
+        var quotaRect=new Rectangle(e.CellBounds.X+6,e.CellBounds.Y,36,e.CellBounds.Height);
+        TextRenderer.DrawText(e.Graphics,quota.Trim(),grid.Font,quotaRect,Color.White,TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
+        string setName=Convert.ToString(grid.Rows[e.RowIndex].Tag);int n=0;
+        if(!string.IsNullOrEmpty(setName))above.TryGetValue(setName+"|"+e.ColumnIndex.ToString(CultureInfo.InvariantCulture),out n);
+        string shown=string.IsNullOrEmpty(setName)?"":cutText(cellCut(setName,e.ColumnIndex));
+        var cutRect=new Rectangle(e.CellBounds.Right-104,e.CellBounds.Y,52,e.CellBounds.Height);
+        TextRenderer.DrawText(e.Graphics,shown,grid.Font,cutRect,Color.FromArgb(116,235,184),TextFormatFlags.Right|TextFormatFlags.VerticalCenter);
+        var rect=new Rectangle(e.CellBounds.Right-46,e.CellBounds.Y,42,e.CellBounds.Height);
+        TextRenderer.DrawText(e.Graphics,n.ToString(CultureInfo.InvariantCulture),grid.Font,rect,Color.FromArgb(140,165,180),TextFormatFlags.Right|TextFormatFlags.VerticalCenter);
+        e.Handled=true;
+      };
+      var bottom=new Panel{Dock=DockStyle.Bottom,Height=54,BackColor=Panel};
+      var export=Button(Loc.T("seuil_export"),14,10,120,Color.FromArgb(80,90,105),34);
+      var import=Button(Loc.T("seuil_import"),142,10,120,Color.FromArgb(80,90,105),34);
+      var reset=Button(Loc.T("quota_reset"),270,10,110,Color.FromArgb(140,70,70),34);
+      var ok=Button(Loc.T("save"),0,10,140,CroquisOrange,34);
+      export.Click+=(s,e)=>{
+        readGrid();
+        using(var d=new SaveFileDialog{Filter=Loc.T("quota_filter"),Title=Loc.T("quota_export_title"),FileName="rune-manager-quota.txt",OverwritePrompt=true}){
+          if(d.ShowDialog(this)!=DialogResult.OK)return;
+          try{
+            var lines=new List<string>();
+            foreach(var kv in editedAll){int bar=kv.Key.LastIndexOf('|');int n;if(bar<=0||!int.TryParse(kv.Value,NumberStyles.Integer,CultureInfo.InvariantCulture,out n)||n<=0)continue;lines.Add("SLOTQUOTA\t"+kv.Key.Substring(0,bar)+"\t"+kv.Key.Substring(bar+1)+"\t"+n.ToString(CultureInfo.InvariantCulture));}
+            foreach(var presetKv in editedPreset)foreach(var kv in presetKv.Value){int bar=kv.Key.LastIndexOf('|');int n;if(bar<=0||!int.TryParse(kv.Value,NumberStyles.Integer,CultureInfo.InvariantCulture,out n)||n<=0)continue;lines.Add("PRESETQUOTA\t"+presetKv.Key+"\t"+kv.Key.Substring(0,bar)+"\t"+kv.Key.Substring(bar+1)+"\t"+n.ToString(CultureInfo.InvariantCulture));}
+            File.WriteAllLines(d.FileName,lines.ToArray());
+            status.Text=Loc.T("quota_export_ok");
+          }catch(Exception ex){MessageBox.Show(Loc.T("save_settings_fail",ex.Message),Loc.T("quota_export_title"),MessageBoxButtons.OK,MessageBoxIcon.Error);}
+        }
+      };
+      import.Click+=(s,e)=>{
+        using(var d=new OpenFileDialog{Filter=Loc.T("quota_filter"),Title=Loc.T("quota_import_title")}){
+          if(d.ShowDialog(this)!=DialogResult.OK)return;
+          try{
+            string[] lines=File.ReadAllLines(d.FileName);
+            var known=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach(DataGridViewRow row in grid.Rows){string setName=Convert.ToString(row.Tag);if(!string.IsNullOrEmpty(setName))known.Add(setName);}
+            var nextAll=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+            var nextPreset=new Dictionary<string,Dictionary<string,string>>(StringComparer.OrdinalIgnoreCase);
+            bool anyAll=false,anyPreset=false;
+            foreach(string line in lines){
+              string[] x=(line??"").Split('\t');
+              if(x.Length>=4&&x[0]=="SLOTQUOTA"){
+                int slot,n;if(!int.TryParse(x[2],NumberStyles.Integer,CultureInfo.InvariantCulture,out slot)||slot<1||slot>6)continue;
+                if(!int.TryParse(x[3],NumberStyles.Integer,CultureInfo.InvariantCulture,out n)||n<0||!known.Contains(x[1]))continue;
+                anyAll=true;if(n>0)nextAll[x[1]+"|"+slot.ToString(CultureInfo.InvariantCulture)]=n.ToString(CultureInfo.InvariantCulture);
+              }else if(x.Length>=5&&x[0]=="PRESETQUOTA"){
+                int slot,n;if(!int.TryParse(x[3],NumberStyles.Integer,CultureInfo.InvariantCulture,out slot)||slot<1||slot>6)continue;
+                if(!int.TryParse(x[4],NumberStyles.Integer,CultureInfo.InvariantCulture,out n)||n<0||x[1].Length==0||!known.Contains(x[2]))continue;
+                anyPreset=true;if(n>0){Dictionary<string,string> map;if(!nextPreset.TryGetValue(x[1],out map)){map=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);nextPreset[x[1]]=map;}map[x[2]+"|"+slot.ToString(CultureInfo.InvariantCulture)]=n.ToString(CultureInfo.InvariantCulture);}
+              }
+            }
+            if(!anyAll&&!anyPreset){MessageBox.Show(Loc.T("quota_import_bad"),Loc.T("quota_import_title"),MessageBoxButtons.OK,MessageBoxIcon.Warning);return;}
+            if(anyAll){editedAll.Clear();foreach(var kv in nextAll)editedAll[kv.Key]=kv.Value;}
+            if(anyPreset){editedPreset.Clear();foreach(var kv in nextPreset)editedPreset[kv.Key]=kv.Value;}
+            writeGrid();
+            status.Text=Loc.T("quota_import_ok");
+          }catch(Exception ex){MessageBox.Show(Loc.T("save_settings_fail",ex.Message),Loc.T("quota_import_title"),MessageBoxButtons.OK,MessageBoxIcon.Error);}
+        }
+      };
+      ok.Click+=(s,e)=>{
+        readGrid();
+        var nextAll=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);
+        var nextPreset=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);
+        foreach(var kv in editedAll){int bar=kv.Key.LastIndexOf('|');int n,slot;if(bar<=0||!int.TryParse(kv.Key.Substring(bar+1),out slot))continue;if(!int.TryParse(kv.Value,NumberStyles.Integer,CultureInfo.InvariantCulture,out n)||n<0){MessageBox.Show(Loc.T("quota_bad",kv.Key.Substring(0,bar),slot.ToString(CultureInfo.InvariantCulture)),Loc.T("quota_title"),MessageBoxButtons.OK,MessageBoxIcon.Warning);return;}if(n>0)nextAll[kv.Key]=n;}
+        foreach(var presetKv in editedPreset)foreach(var kv in presetKv.Value){int bar=kv.Key.LastIndexOf('|');int n,slot;if(bar<=0||!int.TryParse(kv.Key.Substring(bar+1),out slot))continue;if(!int.TryParse(kv.Value,NumberStyles.Integer,CultureInfo.InvariantCulture,out n)||n<0){MessageBox.Show(Loc.T("quota_bad",presetKv.Key+" "+kv.Key.Substring(0,bar),slot.ToString(CultureInfo.InvariantCulture)),Loc.T("quota_title"),MessageBoxButtons.OK,MessageBoxIcon.Warning);return;}if(n>0)nextPreset[RuneEngine.PresetQuotaKey(presetKv.Key,kv.Key.Substring(0,bar),slot)]=n;}
+        RuneEngine.SlotQuota.Clear();foreach(var kv in nextAll)RuneEngine.SlotQuota[kv.Key]=kv.Value;
+        RuneEngine.PresetSlotQuota.Clear();foreach(var kv in nextPreset)RuneEngine.PresetSlotQuota[kv.Key]=kv.Value;
+        ApplySettingsAndClose(f,Loc.T("quota_saved"));
+      };
+      reset.Click+=(s,e)=>{
+        if(MessageBox.Show(Loc.T("quota_reset_q"),Loc.T("quota_title"),MessageBoxButtons.YesNo,MessageBoxIcon.Warning)!=DialogResult.Yes)return;
+        grid.EndEdit();
+        editedAll.Clear();editedPreset.Clear();
+        RuneEngine.SlotQuota.Clear();RuneEngine.PresetSlotQuota.Clear();
+        ApplySettingsAndClose(f,Loc.T("quota_reset_ok"));
+      };
+      bottom.Controls.Add(export);bottom.Controls.Add(import);bottom.Controls.Add(reset);bottom.Controls.Add(ok);
+      f.Load+=(s,ev)=>{ok.Location=new Point(Math.Max(reset.Right+8,bottom.ClientSize.Width-ok.Width-14),10);ok.Anchor=AnchorStyles.Top|AnchorStyles.Right;};
+      f.Controls.Add(grid);f.Controls.Add(bottom);f.Controls.Add(presetBar);f.Controls.Add(info);info.SendToBack();
+      OpenToolFrom(quotaButton,f,1080,false);
+    }
+    bool TryParseReevalCell(string text,out string innate,out double min){
+      innate="";min=0;
+      if(string.IsNullOrWhiteSpace(text))return false;
+      string[] parts=text.Trim().Split(new[]{' '},StringSplitOptions.RemoveEmptyEntries);
+      if(parts.Length==0)return false;
+      double value;
+      if(parts.Length>1&&TryDouble(parts[parts.Length-1],out value)){
+        min=Math.Max(0,value);
+        innate=string.Join(" ",parts,0,parts.Length-1).Trim();
+        return innate.Length>0;
+      }
+      innate=text.Trim();
+      return true;
+    }
+    string FormatReevalCell(string innate,double min){if(string.IsNullOrEmpty(innate))return "";return min>0?innate+" "+min.ToString(CultureInfo.InvariantCulture):innate;}
+    List<KeyValuePair<string,double>> ParseReevalCellList(string text){
+      var list=new List<KeyValuePair<string,double>>();
+      if(string.IsNullOrWhiteSpace(text))return list;
+      string[] bits=text.Split(new[]{',','·'},StringSplitOptions.RemoveEmptyEntries);
+      for(int i=0;i<bits.Length;i++){string innate;double min;if(TryParseReevalCell(bits[i],out innate,out min))list.Add(new KeyValuePair<string,double>(innate,min));}
+      return list;
+    }
+    string JoinReevalCell(List<KeyValuePair<string,double>> items){
+      var parts=new List<string>();
+      for(int i=0;i<items.Count;i++)parts.Add(FormatReevalCell(items[i].Key,items[i].Value));
+      return string.Join(", ",parts.ToArray());
+    }
+    string PickReevalInnates(int slot,string current,IWin32Window owner,bool ancient){
+      List<string> choices=RuneEngine.InnatesForSlot(slot);
+      var selected=new Dictionary<string,double>(StringComparer.OrdinalIgnoreCase);
+      foreach(var kv in ParseReevalCellList(current))selected[kv.Key]=kv.Value;
+      var dlg=new Form{Text=Loc.T("autoreeval_pick",slot),Size=new Size(420,560),StartPosition=FormStartPosition.CenterParent,BackColor=Bg,ForeColor=Color.White,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,ShowInTaskbar=false};
+      var list=new Panel{Dock=DockStyle.Fill,AutoScroll=true,BackColor=Bg};
+      var checks=new CheckBox[choices.Count];
+      var mins=new ComboBox[choices.Count];
+      for(int i=0;i<choices.Count;i++){
+        string stat=choices[i];
+        double have;bool on=selected.TryGetValue(stat,out have);
+        var row=new Panel{Width=380,Height=32,Location=new Point(8,8+i*34),BackColor=Bg};
+        checks[i]=new CheckBox{Text=stat,ForeColor=Color.White,AutoSize=true,Location=new Point(0,6),Checked=on,BackColor=Bg};
+        bool pct=stat.IndexOf('%')>=0;
+        var box=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,FlatStyle=FlatStyle.Flat,Bounds=new Rectangle(150,3,100,24),BackColor=Panel,ForeColor=Color.White};
+        box.Items.Add("");
+        int pick=0;int[] vals=RuneEngine.InnateMinimums(stat,ancient);
+        for(int n=0;n<vals.Length;n++){
+          box.Items.Add(pct?vals[n].ToString(CultureInfo.InvariantCulture)+"%":vals[n].ToString(CultureInfo.InvariantCulture));
+          if(on&&have>0&&Math.Abs(have-vals[n])<0.01)pick=n+1;
+        }
+        box.SelectedIndex=pick;
+        mins[i]=box;
+        row.Controls.Add(checks[i]);row.Controls.Add(mins[i]);list.Controls.Add(row);
+      }
+      var bar=new Panel{Dock=DockStyle.Bottom,Height=48,BackColor=Panel};
+      var all=Button(Loc.T("autoreeval_all_innate"),12,8,90,Cyan,32);
+      var none=Button(Loc.T("autoreeval_none"),108,8,90,Color.FromArgb(120,90,90),32);
+      var ok=Button("OK",0,8,80,CroquisOrange,32);ok.DialogResult=DialogResult.OK;
+      var cancel=Button(Loc.T("cancel_btn"),0,8,100,Color.FromArgb(120,90,90),32);cancel.DialogResult=DialogResult.Cancel;
+      all.Click+=(s,e)=>{for(int i=0;i<checks.Length;i++)checks[i].Checked=true;};
+      none.Click+=(s,e)=>{for(int i=0;i<checks.Length;i++)checks[i].Checked=false;};
+      bar.Controls.Add(all);bar.Controls.Add(none);bar.Controls.Add(ok);bar.Controls.Add(cancel);
+      dlg.Controls.Add(list);dlg.Controls.Add(bar);
+      dlg.AcceptButton=ok;dlg.CancelButton=cancel;
+      dlg.Load+=(s,e)=>{cancel.Location=new Point(bar.Width-cancel.Width-12,8);ok.Location=new Point(cancel.Left-ok.Width-8,8);};
+      if(dlg.ShowDialog(owner)!=DialogResult.OK)return null;
+      var picked=new List<KeyValuePair<string,double>>();
+      for(int i=0;i<choices.Count;i++){
+        if(!checks[i].Checked)continue;
+        double min=0;string raw=(Convert.ToString(mins[i].SelectedItem)??"").Trim().TrimEnd('%');if(raw.Length>0)TryDouble(raw,out min);
+        picked.Add(new KeyValuePair<string,double>(choices[i],Math.Max(0,min)));
+      }
+      return JoinReevalCell(picked);
+    }
+    void ShowAutoReevalSettings(){
+      if(ToggleOffTool(autoReevalButton))return;
+      var sets=RuneEngine.AutoKeepThresholds.Keys.Where(x=>!x.Equals("Intangible",StringComparison.OrdinalIgnoreCase)).OrderBy(x=>RuneEngine.SetOrder(x)).ThenBy(x=>x,StringComparer.OrdinalIgnoreCase).ToList();
+      var f=new Form{Text=Loc.T("autoreeval_title"),Icon=Icon,BackColor=Bg,ForeColor=Color.White,Size=new Size(1100,680),MinimumSize=new Size(820,420),StartPosition=FormStartPosition.CenterParent};
+      var info=new Label{Text=Loc.T("autoreeval_info"),AutoSize=false,Height=72,Dock=DockStyle.Top,ForeColor=Color.Silver,Font=new Font("Segoe UI",9.5f),Padding=new Padding(14,8,14,4)};
+      bool ancientMode=false;
+      bool allMode=false;
+      var parked=new List<RuneEngine.AutoReevalRule>();
+      var normalBtn=Button(Loc.T("autoreeval_normal"),14,6,170,CroquisOrange,32);
+      var ancientBtn=Button(Loc.T("autoreeval_ancient"),192,6,180,Color.FromArgb(120,140,155),32);
+      var modeBar=new Panel{Dock=DockStyle.Bottom,Height=44,BackColor=Bg};
+      modeBar.Controls.Add(normalBtn);modeBar.Controls.Add(ancientBtn);
+      var head=new Panel{Dock=DockStyle.Top,Height=116,BackColor=Bg};
+      head.Controls.Add(modeBar);head.Controls.Add(info);
+      var allBtn=Button(Loc.T("autokeep_all"),14,10,0,CroquisOrange,34);
+      var eachBtn=Button(Loc.T("autokeep_each"),0,10,0,Color.FromArgb(120,140,155),34);
+      f.Controls.Add(head);
+      var allPanel=new Panel{Dock=DockStyle.Top,Height=0,BackColor=Panel};
+      var flow=new FlowLayoutPanel{Dock=DockStyle.Fill,FlowDirection=FlowDirection.LeftToRight,WrapContents=true,AutoScroll=true,BackColor=Panel,Padding=new Padding(10,6,10,4)};
+      var boxes=new TextBox[6];
+      bool pushAll=false;
+      var grid=new DataGridView{Dock=DockStyle.Fill,BackgroundColor=Bg,ForeColor=Color.White,GridColor=Color.FromArgb(60,70,85),BorderStyle=BorderStyle.None,AllowUserToAddRows=false,AllowUserToDeleteRows=false,RowHeadersVisible=false,AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill,ColumnHeadersHeightSizeMode=DataGridViewColumnHeadersHeightSizeMode.AutoSize,EnableHeadersVisualStyles=false,SelectionMode=DataGridViewSelectionMode.CellSelect,RowTemplate={Height=40}};
+      grid.DefaultCellStyle.BackColor=Panel;grid.DefaultCellStyle.ForeColor=Color.White;grid.DefaultCellStyle.SelectionBackColor=Color.FromArgb(60,90,120);grid.DefaultCellStyle.SelectionForeColor=Color.White;grid.ColumnHeadersDefaultCellStyle.BackColor=Color.FromArgb(30,42,58);grid.ColumnHeadersDefaultCellStyle.ForeColor=Color.White;grid.ColumnHeadersDefaultCellStyle.Font=new Font("Segoe UI Semibold",9.5f);
+      var setCol=new DataGridViewImageColumn{HeaderText="Set",ReadOnly=true,FillWeight=70,ImageLayout=DataGridViewImageCellLayout.Zoom};grid.Columns.Add(setCol);
+      for(int slot=1;slot<=6;slot++)grid.Columns.Add(new DataGridViewTextBoxColumn{HeaderText="Slot "+slot.ToString(CultureInfo.InvariantCulture),FillWeight=80,ReadOnly=true});
+      grid.CellClick+=(s,e)=>{if(e.RowIndex<0||e.ColumnIndex<1)return;string cur=Convert.ToString(grid.Rows[e.RowIndex].Cells[e.ColumnIndex].Value);string next=PickReevalInnates(e.ColumnIndex,cur??"",f,ancientMode);if(next!=null)grid.Rows[e.RowIndex].Cells[e.ColumnIndex].Value=next;};
+      var filled=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+      foreach(var rule in RuneEngine.AutoReevalRules){
+        if(rule==null||string.IsNullOrEmpty(rule.Innate))continue;
+        if(rule.Ancient){var kept=new RuneEngine.AutoReevalRule();kept.Set=rule.Set;kept.Slots=rule.Slots;kept.Innate=rule.Innate;kept.Min=rule.Min;kept.Ancient=true;parked.Add(kept);continue;}
+        string shown=FormatReevalCell(rule.Innate.Trim(),rule.Min);
+        string slotText=string.IsNullOrWhiteSpace(rule.Slots)?"1,2,3,4,5,6":rule.Slots;
+        var names=string.IsNullOrWhiteSpace(rule.Set)?sets:new List<string>{rule.Set.Trim()};
+        foreach(string setName in names)foreach(string part in slotText.Split(',')){int n;if(int.TryParse(part.Trim(),out n)&&n>=1&&n<=6){string key=setName+"|"+n.ToString(CultureInfo.InvariantCulture);string prev;filled[key]=filled.TryGetValue(key,out prev)&&prev.Length>0?prev+", "+shown:shown;}}
+      }
+      foreach(var setName in sets){
+        var values=new object[7];var icon=GetSetIcon(setName);values[0]=(object)icon??DBNull.Value;
+        for(int slot=1;slot<=6;slot++){string text;values[slot]=filled.TryGetValue(setName+"|"+slot.ToString(CultureInfo.InvariantCulture),out text)?text:"";}
+        int rowIndex=grid.Rows.Add(values);grid.Rows[rowIndex].Tag=setName;grid.Rows[rowIndex].Cells[0].ToolTipText=setName;
+      }
+      for(int i=0;i<6;i++){
+        int col=i+1;
+        var host=new Panel{Width=120,Height=52,Margin=new Padding(4,2,4,2),BackColor=Panel};
+        host.Controls.Add(new Label{Text="Slot "+(i+1).ToString(CultureInfo.InvariantCulture),AutoSize=false,Bounds=new Rectangle(0,0,112,16),ForeColor=Color.Silver,Font=new Font("Segoe UI",8f)});
+        var box=new TextBox{Bounds=new Rectangle(0,20,108,24),BackColor=Bg,ForeColor=Color.White,BorderStyle=BorderStyle.FixedSingle,ReadOnly=true,Cursor=Cursors.Hand};
+        int slotPick=i+1;
+        box.Click+=(s,e)=>{string next=PickReevalInnates(slotPick,box.Text,f,ancientMode);if(next!=null)box.Text=next;};
+        box.TextChanged+=(s,e)=>{if(!pushAll||!allMode)return;foreach(DataGridViewRow r in grid.Rows)r.Cells[col].Value=box.Text;};
+        boxes[i]=box;host.Controls.Add(box);flow.Controls.Add(host);
+      }
+      allPanel.Controls.Add(flow);
+      f.Controls.Add(allPanel);f.Controls.Add(grid);grid.BringToFront();
+      Action loadAllBoxes=()=>{pushAll=false;for(int i=0;i<6;i++){string common=null;bool same=true;foreach(DataGridViewRow r in grid.Rows){string text=Convert.ToString(r.Cells[i+1].Value)??"";if(common==null)common=text;else if(!string.Equals(common,text,StringComparison.Ordinal)){same=false;break;}}boxes[i].Text=same?common??"":"";}pushAll=true;};
+      Action paintMode=()=>{allBtn.FlatAppearance.BorderColor=allMode?CroquisOrange:Color.FromArgb(120,140,155);eachBtn.FlatAppearance.BorderColor=allMode?Color.FromArgb(120,140,155):CroquisOrange;allPanel.Height=allMode?78:0;if(allMode)loadAllBoxes();};
+      Action<List<RuneEngine.AutoReevalRule>> showRules=rules=>{
+        grid.Rows.Clear();
+        var map=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+        foreach(var rule in rules){
+          if(rule==null||string.IsNullOrEmpty(rule.Innate))continue;
+          string shown=FormatReevalCell(rule.Innate.Trim(),rule.Min);
+          string slotText=string.IsNullOrWhiteSpace(rule.Slots)?"1,2,3,4,5,6":rule.Slots;
+          var names=string.IsNullOrWhiteSpace(rule.Set)?sets:new List<string>{rule.Set.Trim()};
+          foreach(string setName in names)foreach(string part in slotText.Split(',')){int n;if(int.TryParse(part.Trim(),out n)&&n>=1&&n<=6){string key=setName+"|"+n.ToString(CultureInfo.InvariantCulture);string prev;map[key]=map.TryGetValue(key,out prev)&&prev.Length>0?prev+", "+shown:shown;}}
+        }
+        foreach(var setName in sets){
+          var values=new object[7];var icon=GetSetIcon(setName);values[0]=(object)icon??DBNull.Value;
+          for(int slot=1;slot<=6;slot++){string text;values[slot]=map.TryGetValue(setName+"|"+slot.ToString(CultureInfo.InvariantCulture),out text)?text:"";}
+          int rowIndex=grid.Rows.Add(values);grid.Rows[rowIndex].Tag=setName;grid.Rows[rowIndex].Cells[0].ToolTipText=setName;
+        }
+      };
+      Func<List<RuneEngine.AutoReevalRule>> readGrid=()=>{
+        var rules=new List<RuneEngine.AutoReevalRule>();
+        foreach(DataGridViewRow row in grid.Rows){
+          string setName=Convert.ToString(row.Tag);if(string.IsNullOrEmpty(setName))continue;
+          for(int slot=1;slot<=6;slot++)foreach(var picked in ParseReevalCellList(Convert.ToString(row.Cells[slot].Value))){
+            var rule=new RuneEngine.AutoReevalRule();
+            rule.Set=setName;rule.Slots=slot.ToString(CultureInfo.InvariantCulture);rule.Innate=picked.Key;rule.Min=picked.Value;rule.Ancient=ancientMode;
+            rules.Add(rule);
+          }
+        }
+        return rules;
+      };
+      Action paintKind=()=>{normalBtn.FlatAppearance.BorderColor=ancientMode?Color.FromArgb(120,140,155):CroquisOrange;ancientBtn.FlatAppearance.BorderColor=ancientMode?CroquisOrange:Color.FromArgb(120,140,155);};
+      Action<bool> useMode=wantAncient=>{
+        if(wantAncient==ancientMode)return;
+        var current=readGrid();
+        var next=parked;
+        parked=current;
+        ancientMode=wantAncient;
+        showRules(next);
+        paintKind();
+        if(allMode)loadAllBoxes();
+      };
+      normalBtn.Click+=(s,e)=>useMode(false);
+      ancientBtn.Click+=(s,e)=>useMode(true);
+      paintKind();
+      allBtn.Click+=(s,e)=>{allMode=true;paintMode();};
+      eachBtn.Click+=(s,e)=>{allMode=false;paintMode();};
+      var bottom=new Panel{Dock=DockStyle.Bottom,Height=54,BackColor=Panel};f.Controls.Add(bottom);
+      var cancel=Button(Loc.T("cancel_btn"),0,10,120,Color.FromArgb(120,90,90),34);cancel.Click+=(s,e)=>f.Close();
+      var export=Button(Loc.T("seuil_export"),0,10,120,Color.FromArgb(80,90,105),34);
+      var import=Button(Loc.T("seuil_import"),0,10,120,Color.FromArgb(80,90,105),34);
+      bottom.Controls.Add(allBtn);bottom.Controls.Add(eachBtn);bottom.Controls.Add(export);bottom.Controls.Add(import);bottom.Controls.Add(cancel);
+      export.Click+=(s,e)=>{
+        using(var d=new SaveFileDialog{Filter=Loc.T("autoreeval_filter"),Title=Loc.T("autoreeval_export_title"),FileName="rune-manager-autoreeval.txt",OverwritePrompt=true}){
+          if(d.ShowDialog(this)!=DialogResult.OK)return;
+          try{
+            var lines=new List<string>();
+            foreach(var rule in readGrid())if(rule!=null&&!string.IsNullOrEmpty(rule.Innate)&&!rule.Set.Equals("Intangible",StringComparison.OrdinalIgnoreCase))lines.Add("AUTOREEVAL\t"+rule.Set+"\t"+rule.Slots+"\t"+rule.Innate+"\t"+rule.Min.ToString(CultureInfo.InvariantCulture)+"\t"+(rule.Ancient?"1":"0"));
+            foreach(var rule in parked)if(rule!=null&&!string.IsNullOrEmpty(rule.Innate)&&!rule.Set.Equals("Intangible",StringComparison.OrdinalIgnoreCase))lines.Add("AUTOREEVAL\t"+rule.Set+"\t"+rule.Slots+"\t"+rule.Innate+"\t"+rule.Min.ToString(CultureInfo.InvariantCulture)+"\t"+(rule.Ancient?"1":"0"));
+            File.WriteAllLines(d.FileName,lines.ToArray());
+            status.Text=Loc.T("autoreeval_export_ok");
+          }catch(Exception ex){MessageBox.Show(Loc.T("save_settings_fail",ex.Message),Loc.T("autoreeval_export_title"),MessageBoxButtons.OK,MessageBoxIcon.Error);}
+        }
+      };
+      import.Click+=(s,e)=>{
+        using(var d=new OpenFileDialog{Filter=Loc.T("autoreeval_filter"),Title=Loc.T("autoreeval_import_title")}){
+          if(d.ShowDialog(this)!=DialogResult.OK)return;
+          try{
+            string[] lines=File.ReadAllLines(d.FileName);
+            var normal=new List<RuneEngine.AutoReevalRule>();
+            var ancient=new List<RuneEngine.AutoReevalRule>();
+            foreach(string line in lines){
+              string[] x=(line??"").Split('\t');if(x.Length<5||x[0]!="AUTOREEVAL")continue;
+              if(string.Equals(x[1],"Intangible",StringComparison.OrdinalIgnoreCase))continue;
+              double min;if(!TryDouble(x[4],out min))min=0;
+              var rule=new RuneEngine.AutoReevalRule();
+              rule.Set=x[1]??"";rule.Slots=x[2]??"";rule.Innate=(x[3]??"").Trim();rule.Min=Math.Max(0,min);rule.Ancient=x.Length>=6&&x[5]=="1";
+              if(rule.Innate.Length==0)continue;
+              if(rule.Ancient)ancient.Add(rule);else normal.Add(rule);
+            }
+            if(normal.Count==0&&ancient.Count==0){MessageBox.Show(Loc.T("autoreeval_import_bad"),Loc.T("autoreeval_import_title"),MessageBoxButtons.OK,MessageBoxIcon.Warning);return;}
+            if(ancientMode){showRules(ancient);parked=normal;}else{showRules(normal);parked=ancient;}
+            if(allMode)loadAllBoxes();
+            status.Text=Loc.T("autoreeval_import_ok");
+          }catch(Exception ex){MessageBox.Show(Loc.T("save_settings_fail",ex.Message),Loc.T("autoreeval_import_title"),MessageBoxButtons.OK,MessageBoxIcon.Error);}
+        }
+      };
+      var save=Button(Loc.T("save"),0,10,150,Color.FromArgb(255,170,40),34);
+      save.Click+=(s,e)=>{
+        var rules=new List<RuneEngine.AutoReevalRule>();
+        foreach(DataGridViewRow row in grid.Rows){
+          string setName=Convert.ToString(row.Tag);if(string.IsNullOrEmpty(setName))continue;
+          for(int slot=1;slot<=6;slot++){
+            foreach(var picked in ParseReevalCellList(Convert.ToString(row.Cells[slot].Value))){
+              var rule=new RuneEngine.AutoReevalRule();
+              rule.Set=setName;rule.Slots=slot.ToString(CultureInfo.InvariantCulture);rule.Innate=picked.Key;rule.Min=picked.Value;rule.Ancient=ancientMode;
+              rules.Add(rule);
+            }
+          }
+        }
+        rules.AddRange(parked);
+        RuneEngine.AutoReevalRules.Clear();
+        RuneEngine.AutoReevalRules.AddRange(rules);
+        SaveEngineSettings();
+        if(all.Count>0)RuneEngine.Calculate(all);
+        RefreshGrid();
+        status.Text=Loc.T("autoreeval_saved");
+        f.Close();
+      };
+      bottom.Controls.Add(save);
+      f.Load+=(s,e)=>{
+        int x=14;allBtn.Location=new Point(x,10);x+=allBtn.Width+8;eachBtn.Location=new Point(x,10);x+=eachBtn.Width+8;export.Location=new Point(x,10);x+=export.Width+8;import.Location=new Point(x,10);
+        cancel.Location=new Point(bottom.ClientSize.Width-cancel.Width-save.Width-28,10);cancel.Anchor=AnchorStyles.Top|AnchorStyles.Right;
+        save.Location=new Point(bottom.ClientSize.Width-save.Width-14,10);save.Anchor=AnchorStyles.Top|AnchorStyles.Right;
+      };
+      OpenToolFrom(autoReevalButton,f,1100,false);
+    }
     void ShowAutoKeepSettings(){
       if(ToggleOffTool(autoKeepButton))return;
-      var sets=RuneEngine.AutoKeepThresholds.Keys.OrderBy(x=>x,StringComparer.OrdinalIgnoreCase).ToList();
+      var sets=RuneEngine.AutoKeepThresholds.Keys.OrderBy(x=>RuneEngine.SetOrder(x)).ThenBy(x=>x,StringComparer.OrdinalIgnoreCase).ToList();
       var f=new Form{Text=Loc.T("autokeep_title"),Icon=Icon,BackColor=Bg,ForeColor=Color.White,Size=new Size(1180,680),MinimumSize=new Size(820,420),StartPosition=FormStartPosition.CenterParent};
-      var info=new Label{Text=Loc.T("autokeep_info"),AutoSize=false,Height=40,Dock=DockStyle.Top,ForeColor=Color.Silver,Font=new Font("Segoe UI",9.5f),Padding=new Padding(14,10,14,4)};
+      var info=new Label{Text=Loc.T("autokeep_info"),AutoSize=false,Height=96,Dock=DockStyle.Top,ForeColor=Color.Silver,Font=new Font("Segoe UI",9.5f),Padding=new Padding(14,8,14,4)};
+      bool allMode=false;
+      var allBtn=Button(Loc.T("autokeep_all"),14,10,0,CroquisOrange,34);
+      var eachBtn=Button(Loc.T("autokeep_each"),0,10,0,Color.FromArgb(120,140,155),34);
       f.Controls.Add(info);
+      var allPanel=new Panel{Dock=DockStyle.Top,Height=0,BackColor=Panel};
+      var flow=new FlowLayoutPanel{Dock=DockStyle.Fill,FlowDirection=FlowDirection.LeftToRight,WrapContents=true,AutoScroll=true,BackColor=Panel,Padding=new Padding(10,6,10,4)};
+      var boxes=new TextBox[AutoKeepStats.Length];
+      bool pushAll=false;
       var grid=new DataGridView{Dock=DockStyle.Fill,BackgroundColor=Bg,ForeColor=Color.White,GridColor=Color.FromArgb(60,70,85),BorderStyle=BorderStyle.None,AllowUserToAddRows=false,AllowUserToDeleteRows=false,RowHeadersVisible=false,AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill,ColumnHeadersHeightSizeMode=DataGridViewColumnHeadersHeightSizeMode.AutoSize,EnableHeadersVisualStyles=false,SelectionMode=DataGridViewSelectionMode.CellSelect,RowTemplate={Height=40}};
       grid.DefaultCellStyle.BackColor=Panel;grid.DefaultCellStyle.ForeColor=Color.White;grid.DefaultCellStyle.SelectionBackColor=Color.FromArgb(60,90,120);grid.DefaultCellStyle.SelectionForeColor=Color.White;grid.ColumnHeadersDefaultCellStyle.BackColor=Color.FromArgb(30,42,58);grid.ColumnHeadersDefaultCellStyle.ForeColor=Color.White;grid.ColumnHeadersDefaultCellStyle.Font=new Font("Segoe UI Semibold",9.5f);
       // Icone du set (meme source que la grille principale : assets/sets/<set>.png) au lieu
       // du nom en texte — le nom du set reste accessible via le Tag de la ligne + tooltip.
       var setCol=new DataGridViewImageColumn{HeaderText="Set",ReadOnly=true,FillWeight=90,ImageLayout=DataGridViewImageCellLayout.Zoom};grid.Columns.Add(setCol);
-      foreach(var st in AutoKeepStats)grid.Columns.Add(new DataGridViewTextBoxColumn{HeaderText=st,FillWeight=70});
+      foreach(var st in AutoKeepStats)grid.Columns.Add(new DataGridViewTextBoxColumn{HeaderText=AutoKeepHeader(st),FillWeight=st=="Flat46Spd"?130:70});
       foreach(var setName in sets){
         var row=RuneEngine.AutoKeepThresholds[setName];
         var icon=GetSetIcon(setName);
@@ -2480,17 +3511,103 @@ f.ShowDialog(owner);
         for(int i=0;i<AutoKeepStats.Length;i++){double v;values[i+1]=row.TryGetValue(AutoKeepStats[i],out v)&&v>0?v.ToString(CultureInfo.InvariantCulture):"";}
         int rowIndex=grid.Rows.Add(values);grid.Rows[rowIndex].Tag=setName;grid.Rows[rowIndex].Cells[0].ToolTipText=setName;
       }
-      f.Controls.Add(grid);grid.BringToFront();
+      for(int i=0;i<AutoKeepStats.Length;i++){
+        int col=i;
+        int boxW=AutoKeepStats[i]=="Flat46Spd"?118:78;
+        var host=new Panel{Width=boxW,Height=52,Margin=new Padding(4,2,4,2),BackColor=Panel};
+        host.Controls.Add(new Label{Text=AutoKeepHeader(AutoKeepStats[i]),AutoSize=false,Bounds=new Rectangle(0,0,boxW-4,16),ForeColor=Color.Silver,Font=new Font("Segoe UI",8f)});
+        var box=new TextBox{Bounds=new Rectangle(0,20,boxW-8,24),BackColor=Bg,ForeColor=Color.White,BorderStyle=BorderStyle.FixedSingle};
+        box.TextChanged+=(s,e)=>{if(!pushAll||!allMode)return;foreach(DataGridViewRow r in grid.Rows)r.Cells[col+1].Value=box.Text;};
+        boxes[i]=box;host.Controls.Add(box);flow.Controls.Add(host);
+      }
+      allPanel.Controls.Add(flow);
+      f.Controls.Add(allPanel);f.Controls.Add(grid);grid.BringToFront();
+      Action loadAllBoxes=()=>{pushAll=false;for(int i=0;i<AutoKeepStats.Length;i++){string common=null;bool same=true;foreach(DataGridViewRow r in grid.Rows){string text=Convert.ToString(r.Cells[i+1].Value)??"";if(common==null)common=text;else if(!string.Equals(common,text,StringComparison.Ordinal)){same=false;break;}}boxes[i].Text=same?common??"":"";}pushAll=true;};
+      Action paintMode=()=>{allBtn.FlatAppearance.BorderColor=allMode?CroquisOrange:Color.FromArgb(120,140,155);eachBtn.FlatAppearance.BorderColor=allMode?Color.FromArgb(120,140,155):CroquisOrange;allPanel.Height=allMode?118:0;if(allMode)loadAllBoxes();f.PerformLayout();};
+      allBtn.Click+=(s,e)=>{allMode=true;paintMode();};
+      eachBtn.Click+=(s,e)=>{allMode=false;paintMode();};
       var bottom=new Panel{Dock=DockStyle.Bottom,Height=54,BackColor=Panel};f.Controls.Add(bottom);
-      var cancel=Button(Loc.T("cancel_btn"),0,10,120,Color.FromArgb(120,90,90),34);cancel.Click+=(s,e)=>f.Close();bottom.Controls.Add(cancel);
+      var cancel=Button(Loc.T("cancel_btn"),0,10,120,Color.FromArgb(120,90,90),34);cancel.Click+=(s,e)=>f.Close();
+      var export=Button(Loc.T("seuil_export"),0,10,120,Color.FromArgb(80,90,105),34);
+      var import=Button(Loc.T("seuil_import"),0,10,120,Color.FromArgb(80,90,105),34);
+      bottom.Controls.Add(allBtn);bottom.Controls.Add(eachBtn);bottom.Controls.Add(export);bottom.Controls.Add(import);bottom.Controls.Add(cancel);
+      export.Click+=(s,e)=>{
+        using(var d=new SaveFileDialog{Filter=Loc.T("autokeep_filter"),Title=Loc.T("autokeep_export_title"),FileName="rune-manager-autokeep.txt",OverwritePrompt=true}){
+          if(d.ShowDialog(this)!=DialogResult.OK)return;
+          try{
+            var lines=new List<string>();
+            foreach(DataGridViewRow r in grid.Rows){
+              string setName=Convert.ToString(r.Tag);if(string.IsNullOrEmpty(setName))continue;
+              var parts=new string[AutoKeepStats.Length];
+              for(int i=0;i<AutoKeepStats.Length;i++){string text=Convert.ToString(r.Cells[i+1].Value);double v;parts[i]=AutoKeepStats[i]+"="+((!string.IsNullOrWhiteSpace(text)&&TryDouble(text,out v))?v:0).ToString(CultureInfo.InvariantCulture);}
+              lines.Add("AUTOKEEP\t"+setName+"\t"+string.Join(",",parts));
+            }
+            File.WriteAllLines(d.FileName,lines.ToArray());
+            status.Text=Loc.T("autokeep_export_ok");
+          }catch(Exception ex){MessageBox.Show(Loc.T("save_settings_fail",ex.Message),Loc.T("autokeep_export_title"),MessageBoxButtons.OK,MessageBoxIcon.Error);}
+        }
+      };
+      import.Click+=(s,e)=>{
+        using(var d=new OpenFileDialog{Filter=Loc.T("autokeep_filter"),Title=Loc.T("autokeep_import_title")}){
+          if(d.ShowDialog(this)!=DialogResult.OK)return;
+          try{
+            string[] lines=File.ReadAllLines(d.FileName);int applied=0;
+            var bySet=new Dictionary<string,DataGridViewRow>(StringComparer.OrdinalIgnoreCase);
+            foreach(DataGridViewRow r in grid.Rows){string setName=Convert.ToString(r.Tag);if(!string.IsNullOrEmpty(setName)&&!bySet.ContainsKey(setName))bySet[setName]=r;}
+            foreach(string line in lines){
+              string[] x=(line??"").Split('\t');if(x.Length<3||x[0]!="AUTOKEEP")continue;
+              DataGridViewRow r;if(!bySet.TryGetValue(x[1],out r))continue;
+              foreach(string pair in x[2].Split(',')){int eq=pair.IndexOf('=');if(eq<=0)continue;string statName=pair.Substring(0,eq);int col=-1;for(int i=0;i<AutoKeepStats.Length;i++)if(string.Equals(AutoKeepStats[i],statName,StringComparison.OrdinalIgnoreCase)){col=i+1;break;}if(col<0)continue;double v;string text=pair.Substring(eq+1);r.Cells[col].Value=(!string.IsNullOrWhiteSpace(text)&&TryDouble(text,out v)&&v>0)?v.ToString(CultureInfo.InvariantCulture):"";}
+              applied++;
+            }
+            if(applied==0){MessageBox.Show(Loc.T("autokeep_import_bad"),Loc.T("autokeep_import_title"),MessageBoxButtons.OK,MessageBoxIcon.Warning);return;}
+            if(allMode)loadAllBoxes();
+            status.Text=Loc.T("autokeep_import_ok");
+          }catch(Exception ex){MessageBox.Show(Loc.T("save_settings_fail",ex.Message),Loc.T("autokeep_import_title"),MessageBoxButtons.OK,MessageBoxIcon.Error);}
+        }
+      };
       var save=Button(Loc.T("save"),0,10,150,Color.FromArgb(255,170,40),34);save.Click+=(s,e)=>{
         foreach(DataGridViewRow r in grid.Rows){string setName=Convert.ToString(r.Tag);Dictionary<string,double> row;if(!RuneEngine.AutoKeepThresholds.TryGetValue(setName,out row)){row=new Dictionary<string,double>(StringComparer.OrdinalIgnoreCase);RuneEngine.AutoKeepThresholds[setName]=row;}for(int i=0;i<AutoKeepStats.Length;i++){string text=Convert.ToString(r.Cells[i+1].Value);double v;row[AutoKeepStats[i]]=(!string.IsNullOrWhiteSpace(text)&&TryDouble(text,out v))?v:0;}}
         SaveEngineSettings();if(all.Count>0)RuneEngine.Calculate(all);RefreshGrid();status.Text=Loc.T("autokeep_saved");f.Close();
       };bottom.Controls.Add(save);
-      f.Load+=(s,e)=>{save.Location=new Point(bottom.ClientSize.Width-save.Width-14,10);save.Anchor=AnchorStyles.Top|AnchorStyles.Right;cancel.Location=new Point(save.Left-cancel.Width-8,10);cancel.Anchor=AnchorStyles.Top|AnchorStyles.Right;};
+      bool layingKeep=false;
+      Func<Button,int> keepW=delegate(Button b){int w=TextRenderer.MeasureText(b.Text,b.Font).Width+b.Padding.Horizontal+8;if(w<b.MinimumSize.Width)w=b.MinimumSize.Width;return w;};
+      Action<Button,int,int,int> placeKeep=delegate(Button b,int x,int y,int w){b.AutoSize=false;b.Anchor=AnchorStyles.Top|AnchorStyles.Left;b.SetBounds(x,y,w,34);};
+      Action layoutKeep=delegate{
+        if(layingKeep||bottom.IsDisposed)return;
+        layingKeep=true;
+        try{
+          int iw=Math.Max(160,f.ClientSize.Width-info.Padding.Horizontal-4);
+          Size isz=TextRenderer.MeasureText(info.Text,info.Font,new Size(iw,1000),TextFormatFlags.WordBreak|TextFormatFlags.TextBoxControl);
+          int ih=isz.Height+info.Padding.Vertical+6;if(ih<72)ih=72;if(ih>170)ih=170;if(info.Height!=ih)info.Height=ih;
+          Button[] lefts=new Button[]{allBtn,eachBtn,export,import};
+          Button[] rights=new Button[]{cancel,save};
+          int gap=8,pad=12,rowH=34;
+          int limit=bottom.ClientSize.Width-pad;if(limit<80)limit=80;
+          int rightsW=0;for(int i=0;i<rights.Length;i++)rightsW+=keepW(rights[i])+gap;
+          int leftW=0;for(int i=0;i<lefts.Length;i++)leftW+=keepW(lefts[i])+gap;
+          bool one=pad+leftW+rightsW<=bottom.ClientSize.Width+gap;
+          if(one){
+            int x=pad;
+            for(int i=0;i<lefts.Length;i++){int w=keepW(lefts[i]);placeKeep(lefts[i],x,10,w);x+=w+gap;}
+            int rx=bottom.ClientSize.Width-pad;
+            for(int i=rights.Length-1;i>=0;i--){int w=keepW(rights[i]);rx-=w;placeKeep(rights[i],rx,10,w);rx-=gap;}
+            if(bottom.Height!=54)bottom.Height=54;
+          }else{
+            int x=pad,yy=10;
+            for(int i=0;i<lefts.Length;i++){int w=keepW(lefts[i]);if(x>pad&&x+w>limit){x=pad;yy+=rowH+8;}placeKeep(lefts[i],x,yy,w);x+=w+gap;}
+            yy+=rowH+8;x=pad;
+            for(int i=0;i<rights.Length;i++){int w=keepW(rights[i]);if(x>pad&&x+w>limit){x=pad;yy+=rowH+8;}placeKeep(rights[i],x,yy,w);x+=w+gap;}
+            int need=yy+rowH+12;if(need<54)need=54;
+            if(bottom.Height!=need)bottom.Height=need;
+          }
+        }finally{layingKeep=false;}
+      };
+      bottom.Resize+=(s,e)=>layoutKeep();
+      f.Load+=(s,e)=>{layoutKeep();paintMode();};
       OpenToolFrom(autoKeepButton,f,980,false);
     }
-    static readonly string[] RefinementSetOrder={"Violent","Swift","Will","Despair"};
+    static readonly string[] RefinementSetOrder={"Swift","Despair","Violent","Will"};
     static readonly int[] RefinementSlots={1,3,4,5,6};
     // Ordre de priorite GLOBAL (tous sets/slots confondus, pas le regroupement par set utilise
     // pour l'AFFICHAGE du Classement SPD) : du SPD max le plus faible au plus fort, et a
@@ -2573,14 +3690,14 @@ f.ShowDialog(owner);
     }
     // Candidats valables pour un slot+set donne (regles Jeremy) : LEGENDAIRE 6★ +12
     // (pas les violettes / pas les runes de base), SPD reelle (>0, sinon le refinement
-    // ne garantit rien sur ce stat), pas de stat plate en sous-stat, pas deja dans le
+    // ne garantit rien sur ce stat), pas de gemme active, pas de stat plate en sous-stat, pas deja dans le
     // top 10% de ses meilleures runes (Potential), et stat principale liee a celles
     // utilisees sur les presets pour ce slot (slot 1/3/5 : pas de restriction, stat
     // principale fixee par le jeu). excludeAncient : TRI REFINEMENT seulement
     // (Jeremy : antiques absentes du tri refinement, pas du tri reeval).
     IEnumerable<RuneRow> RefinementCandidates(string setName,int slot,double threshold,bool excludeAncient=false){
       var allowedMain=AllowedMainStats(slot);
-      return all.Where(r=>r.Set.Equals(setName,StringComparison.OrdinalIgnoreCase)&&r.Slot==slot&&RuneEngine.IsLegendSixStarPlus12(r)&&(!excludeAncient||!r.Ancient)&&SpdBase(r)>0&&r.Potential<threshold&&!r.Subs.Any(x=>x.Stat=="HP+"||x.Stat=="Atk+"||x.Stat=="Def+")&&(allowedMain==null||allowedMain.Count==0||allowedMain.Contains(r.Main)));
+      return all.Where(r=>r.Set.Equals(setName,StringComparison.OrdinalIgnoreCase)&&r.Slot==slot&&RuneEngine.IsLegendSixStarPlus12(r)&&(!excludeAncient||!r.Ancient)&&SpdBase(r)>0&&r.Potential<threshold&&!r.Subs.Any(x=>x.Gemmed)&&!r.Subs.Any(x=>x.Stat=="HP+"||x.Stat=="Atk+"||x.Stat=="Def+")&&(allowedMain==null||allowedMain.Count==0||allowedMain.Contains(r.Main)));
     }
     // Cible de refinement recommandee : parcourt les slots/sets du moins bon SPD au meilleur
     // (SpdPriorityOrder). Le premier slot/set avec au moins un candidat valable gagne ; sinon on
@@ -2614,13 +3731,13 @@ f.ShowDialog(owner);
     // (lock + Potential <= 10, priorite SPD). Sinon meme liste que TRI REFINEMENT, restreinte
     // aux runes avec innate non-SPD. Lock type 2 ("rune spd") n'est pas touche.
     IEnumerable<RuneRow> ReevalTargetsInPriorityOrder(IEnumerable<RuneRow> baseQuery){
-      bool hasReevalLock=all.Any(r=>r.Marker.IndexOf("Reeval",StringComparison.OrdinalIgnoreCase)>=0);
+      bool hasReevalLock=all.Any(r=>r.Marker.IndexOf("Reeval",StringComparison.OrdinalIgnoreCase)>=0)||RuneEngine.AutoReevalRules.Count>0;
       if(!hasReevalLock)return RefinementTargetsInPriorityOrder(false).Where(HasReevalableInnate);
       var priority=SpdPriorityOrder();
       var rank=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);
       for(int i=0;i<priority.Count;i++){string key=priority[i].Item1+"|"+priority[i].Item2;if(!rank.ContainsKey(key))rank[key]=i;}
       Func<RuneRow,int> rankOf=r=>{int v;return rank.TryGetValue(r.Set+"|"+r.Slot,out v)?v:int.MaxValue;};
-      return baseQuery.Where(r=>r.Marker.IndexOf("Reeval",StringComparison.OrdinalIgnoreCase)>=0&&r.Potential<=10&&RuneEngine.IsLegendSixStarPlus12(r)).OrderBy(rankOf).ThenBy(r=>r.Potential).ThenBy(r=>r.Obtained);
+      return baseQuery.Where(r=>RuneEngine.MatchesAutoReeval(r)||(r.Marker.IndexOf("Reeval",StringComparison.OrdinalIgnoreCase)>=0&&r.Potential<=10&&RuneEngine.IsLegendSixStarPlus12(r))).OrderBy(rankOf).ThenBy(r=>r.Potential).ThenBy(r=>r.Obtained);
     }
     // Rapport en lecture seule, aucune modification de rune/action ici (demande explicite de
     // Jeremy : "avant de changer quoi que ce soit fait moi un classement"). Une seule ligne
@@ -2684,13 +3801,14 @@ f.ShowDialog(owner);
     }
     string PriorityLabel(double v){return RuneEngine.FormatStatWeight(v);}string PriorityDisplay(double v){return RuneEngine.FormatStatWeight(v);}double PriorityValue(string s){return RuneEngine.ParseStatWeight(s,"");}double ParsePresetFactor(string text){if(string.IsNullOrWhiteSpace(text))return 1;string raw=text.Trim();bool pct=raw.EndsWith("%");if(pct)raw=raw.TrimEnd('%');double v;if(!TryDouble(raw,out v))return 1;if(pct||v>3)v=v/100.0;return Math.Max(0,Math.Min(3,v));}void ReplaceSet(HashSet<string> target,string text){target.Clear();foreach(string s in (text??"").Split(',')){string v=s.Trim();if(v.Length>0)target.Add(v);}}bool TryDouble(string s,out double v){return double.TryParse(s.Replace(',','.'),NumberStyles.Any,CultureInfo.InvariantCulture,out v);}
     void ApplySettingsAndClose(Form f,string message){SaveEngineSettings();upgradeCaps.Clear();craftPotentials.Clear();SaveLiveChanges();if(all.Count>0)RuneEngine.Calculate(all);RefreshUpgradeBadge();FillFilters();RefreshGrid();status.Text=message;f.DialogResult=DialogResult.OK;f.Close();}
-    void SaveEngineSettings(){try{var lines=new List<string>();lines.Add("COEFF\t"+string.Join("\t",new[]{RuneEngine.PoidsP1,RuneEngine.PoidsP2,RuneEngine.PoidsP3,RuneEngine.BonusStatPrincipale,RuneEngine.FacteurSetAcceptable,RuneEngine.FacteurMainAcceptable,RuneEngine.SeuilApres12}.Select(x=>x.ToString(CultureInfo.InvariantCulture))));lines.Add("SKILLHIDDEN\t"+string.Join(",",hiddenSkillTargetIds.OrderBy(x=>x)));string[] stats={"HP%","Atk%","Def%","Spd","Res%","Acc%","CtR%","CtD%","HP+","Atk+","Def+"};foreach(var p in RuneEngine.Presets)lines.Add("PRESET\t"+p.Name+"\t"+string.Join(",",stats.Select(x=>PriorityLabel(p.W[x])))+"\t"+JoinOrderedNames(p.Preferred,PresetSetOrder)+"\t"+JoinOrderedNames(p.Accepted,PresetSetOrder)+"\t"+JoinOrderedNames(p.Main[2],Slot2Mains)+"\t"+JoinOrderedNames(p.Main[4],Slot4Mains)+"\t"+JoinOrderedNames(p.Main[6],Slot6Mains)+"\t"+JoinOrderedNames(p.MainAccepted[2],Slot2Mains)+"\t"+JoinOrderedNames(p.MainAccepted[4],Slot4Mains)+"\t"+JoinOrderedNames(p.MainAccepted[6],Slot6Mains));foreach(var kv in RuneEngine.AutoKeepThresholds)lines.Add("AUTOKEEP\t"+kv.Key+"\t"+string.Join(",",AutoKeepStats.Select(st=>{double v;return st+"="+(kv.Value.TryGetValue(st,out v)?v:0).ToString(CultureInfo.InvariantCulture);})));lines.Add("LANG\t"+Loc.Lang);lines.Add("NAVPIN\t"+(navPinned?"1":"0"));File.WriteAllLines(SettingsSavePath,lines);}catch(Exception ex){MessageBox.Show(Loc.T("save_settings_fail",ex.Message),"Rune Manager",MessageBoxButtons.OK,MessageBoxIcon.Error);}}
-    void LoadEngineSettings(){if(!File.Exists(SettingsSavePath))return;try{var loadedPresets=new List<Preset>();string[] stats={"HP%","Atk%","Def%","Spd","Res%","Acc%","CtR%","CtD%","HP+","Atk+","Def+"};foreach(string line in File.ReadAllLines(SettingsSavePath)){string[] x=line.Split('\t');if(x[0]=="COEFF"&&x.Length>=8){double[] v=new double[x.Length-1];bool ok=true;for(int i=0;i<v.Length;i++)ok&=TryDouble(x[i+1],out v[i]);if(ok){RuneEngine.PoidsP1=v[0];RuneEngine.PoidsP2=v[1];RuneEngine.PoidsP3=v[2];RuneEngine.BonusStatPrincipale=v[3];RuneEngine.FacteurSetAcceptable=v[4];RuneEngine.FacteurMainAcceptable=v[5];RuneEngine.SeuilApres12=v.Length>=8?v[7]:v[6];}}else if(x[0]=="SKILLHIDDEN"&&x.Length>1){foreach(string raw in x[1].Split(',')){int id;if(int.TryParse(raw,out id)&&id>0)hiddenSkillTargetIds.Add(id);}}else if(x.Length>=8&&x[0]=="PRESET"){loadedPresets.Add(x.Length>=11?RuneEngine.MakePreset(x[1],x[2].Split(','),x[3],x[4],x[5],x[6],x[7],x[8],x[9],x[10]):RuneEngine.MakePreset(x[1],x[2].Split(','),x[3],x[4],x[5],x[6],x[7]));}else if(x[0]=="AUTOKEEP"&&x.Length>=3){Dictionary<string,double> row;if(!RuneEngine.AutoKeepThresholds.TryGetValue(x[1],out row)){row=new Dictionary<string,double>(StringComparer.OrdinalIgnoreCase);RuneEngine.AutoKeepThresholds[x[1]]=row;}foreach(string pair in x[2].Split(',')){int eq=pair.IndexOf('=');if(eq<=0)continue;string statName=pair.Substring(0,eq);double v;if(TryDouble(pair.Substring(eq+1),out v))row[statName]=v;}}else if(x[0]=="NAVPIN"&&x.Length>=2){navPinned=x[1]=="1";}else if(x[0]=="LANG"&&x.Length>=2){string l=(x[1]??"").Trim().ToLowerInvariant();if(l=="en"||l=="fr")Loc.Lang=l;}}if(loadedPresets.Count>0)RuneEngine.ReplacePresets(loadedPresets);}catch{}}
-    void LoadRetentionSetting(){try{if(!File.Exists(RetentionSavePath))return;string raw=File.ReadAllText(RetentionSavePath).Trim();string[] x=raw.Split('\t');int limit;double value;if(x.Length>=2&&x[0]=="FIXED"&&TryDouble(x[1],out value)){RuneEngine.SeuilVenteFixe=true;RuneEngine.ValeurSeuilVenteFixe=Math.Max(0,value);RuneEngine.SeuilApres12=RuneEngine.ValeurSeuilVenteFixe;}else if(x.Length>=2&&x[0]=="DYNAMIC"&&int.TryParse(x[1],out limit)){RuneEngine.SeuilVenteFixe=false;RuneEngine.LimiteRunesConservees=Math.Max(10,Math.Min(10000,limit));}else if(int.TryParse(raw,out limit)){RuneEngine.SeuilVenteFixe=false;RuneEngine.LimiteRunesConservees=Math.Max(10,Math.Min(10000,limit));}
-      // Champs supplémentaires "économie de mana" ajoutés après coup sur la même ligne
-      // (MANA\t0/1\tmarge) — position variable donc on la cherche au lieu d'un index fixe.
-      int manaIdx=Array.IndexOf(x,"MANA");double margeVal;if(manaIdx>=0&&manaIdx+2<x.Length){RuneEngine.ManaSaverMode=x[manaIdx+1]=="1";if(TryDouble(x[manaIdx+2],out margeVal))RuneEngine.MargePwrUpStrict=Math.Max(0,margeVal);}}catch{}}
-    void SaveRetentionSetting(){try{string raw=(RuneEngine.SeuilVenteFixe?"FIXED\t"+RuneEngine.ValeurSeuilVenteFixe.ToString(CultureInfo.InvariantCulture):"DYNAMIC\t"+RuneEngine.LimiteRunesConservees.ToString(CultureInfo.InvariantCulture))+"\tMANA\t"+(RuneEngine.ManaSaverMode?"1":"0")+"\t"+RuneEngine.MargePwrUpStrict.ToString(CultureInfo.InvariantCulture);File.WriteAllText(RetentionSavePath,raw);}catch{}}
+    void SaveEngineSettings(){try{var lines=new List<string>();lines.Add("COEFF\t"+string.Join("\t",new[]{RuneEngine.PoidsP1,RuneEngine.PoidsP2,RuneEngine.PoidsP3,RuneEngine.BonusStatPrincipale,RuneEngine.FacteurSetAcceptable,RuneEngine.FacteurMainAcceptable,RuneEngine.SeuilApres12}.Select(x=>x.ToString(CultureInfo.InvariantCulture))));lines.Add("SKILLHIDDEN\t"+string.Join(",",hiddenSkillTargetIds.OrderBy(x=>x)));string[] stats={"HP%","Atk%","Def%","Spd","Res%","Acc%","CtR%","CtD%","HP+","Atk+","Def+"};foreach(var p in RuneEngine.Presets)lines.Add("PRESET\t"+p.Name+"\t"+string.Join(",",stats.Select(x=>PriorityLabel(p.W[x])))+"\t"+JoinOrderedNames(p.Preferred,PresetSetOrder)+"\t"+JoinOrderedNames(p.Accepted,PresetSetOrder)+"\t"+JoinOrderedNames(p.Main[2],Slot2Mains)+"\t"+JoinOrderedNames(p.Main[4],Slot4Mains)+"\t"+JoinOrderedNames(p.Main[6],Slot6Mains)+"\t"+JoinOrderedNames(p.MainAccepted[2],Slot2Mains)+"\t"+JoinOrderedNames(p.MainAccepted[4],Slot4Mains)+"\t"+JoinOrderedNames(p.MainAccepted[6],Slot6Mains)+"\t"+RuneEngine.FormatGemRanks(p));foreach(var kv in RuneEngine.AutoKeepThresholds)lines.Add("AUTOKEEP\t"+kv.Key+"\t"+string.Join(",",AutoKeepStats.Select(st=>{double v;return st+"="+(kv.Value.TryGetValue(st,out v)?v:0).ToString(CultureInfo.InvariantCulture);})));foreach(var sb in RuneEngine.SetPotentialBoost)if(Math.Abs(sb.Value)>0.0001)lines.Add("SETBOOST\t"+sb.Key+"\t"+sb.Value.ToString(CultureInfo.InvariantCulture));foreach(var sq in RuneEngine.SlotQuota)if(sq.Value>0){int bar=sq.Key.LastIndexOf('|');if(bar>0)lines.Add("SLOTQUOTA\t"+sq.Key.Substring(0,bar)+"\t"+sq.Key.Substring(bar+1)+"\t"+sq.Value.ToString(CultureInfo.InvariantCulture));}foreach(var pq in RuneEngine.PresetSlotQuota)if(pq.Value>0){int bar=pq.Key.LastIndexOf('|');int bar2=bar>0?pq.Key.LastIndexOf('|',bar-1):-1;if(bar2>0)lines.Add("PRESETQUOTA\t"+pq.Key.Substring(0,bar2)+"\t"+pq.Key.Substring(bar2+1,bar-bar2-1)+"\t"+pq.Key.Substring(bar+1)+"\t"+pq.Value.ToString(CultureInfo.InvariantCulture));}foreach(var rule in RuneEngine.AutoReevalRules)if(rule!=null&&!string.IsNullOrEmpty(rule.Innate))lines.Add("AUTOREEVAL\t"+rule.Set+"\t"+rule.Slots+"\t"+rule.Innate+"\t"+rule.Min.ToString(CultureInfo.InvariantCulture)+"\t"+(rule.Ancient?"1":"0"));lines.Add("LANG\t"+Loc.Lang);if(hammerPosSaved)lines.Add("HAMMERPOS\t"+hammerWindowPos.X+"\t"+hammerWindowPos.Y);lines.Add("NAVPIN\t"+(navPinned?"1":"0"));lines.Add("CARDMODE\t"+(runeCardMode?"1":"0"));File.WriteAllLines(SettingsSavePath,lines);}catch(Exception ex){MessageBox.Show(Loc.T("save_settings_fail",ex.Message),"Rune Manager",MessageBoxButtons.OK,MessageBoxIcon.Error);}}
+    void LoadEngineSettings(){if(!File.Exists(SettingsSavePath))return;try{RuneEngine.SetPotentialBoost.Clear();RuneEngine.SlotQuota.Clear();RuneEngine.PresetSlotQuota.Clear();RuneEngine.AutoReevalRules.Clear();var loadedPresets=new List<Preset>();string[] stats={"HP%","Atk%","Def%","Spd","Res%","Acc%","CtR%","CtD%","HP+","Atk+","Def+"};foreach(string line in File.ReadAllLines(SettingsSavePath)){string[] x=line.Split('\t');if(x[0]=="COEFF"&&x.Length>=8){double[] v=new double[x.Length-1];bool ok=true;for(int i=0;i<v.Length;i++)ok&=TryDouble(x[i+1],out v[i]);if(ok){RuneEngine.PoidsP1=v[0];RuneEngine.PoidsP2=v[1];RuneEngine.PoidsP3=v[2];RuneEngine.BonusStatPrincipale=v[3];RuneEngine.FacteurSetAcceptable=v[4];RuneEngine.FacteurMainAcceptable=v[5];RuneEngine.SeuilApres12=v.Length>=8?v[7]:v[6];}}else if(x[0]=="SKILLHIDDEN"&&x.Length>1){foreach(string raw in x[1].Split(',')){int id;if(int.TryParse(raw,out id)&&id>0)hiddenSkillTargetIds.Add(id);}}else if(x.Length>=8&&x[0]=="PRESET"){var loadedPreset=x.Length>=11?RuneEngine.MakePreset(x[1],x[2].Split(','),x[3],x[4],x[5],x[6],x[7],x[8],x[9],x[10]):RuneEngine.MakePreset(x[1],x[2].Split(','),x[3],x[4],x[5],x[6],x[7]);if(x.Length>=12)RuneEngine.ApplyGemRanks(loadedPreset,x[11]);loadedPresets.Add(loadedPreset);}else if(x[0]=="AUTOKEEP"&&x.Length>=3){Dictionary<string,double> row;if(!RuneEngine.AutoKeepThresholds.TryGetValue(x[1],out row)){row=new Dictionary<string,double>(StringComparer.OrdinalIgnoreCase);RuneEngine.AutoKeepThresholds[x[1]]=row;}foreach(string pair in x[2].Split(',')){int eq=pair.IndexOf('=');if(eq<=0)continue;string statName=pair.Substring(0,eq);double v;if(TryDouble(pair.Substring(eq+1),out v))row[statName]=v;}}else if(x[0]=="SETBOOST"&&x.Length>=3){double boost;if(TryDouble(x[2],out boost))RuneEngine.SetPotentialBoost[x[1]]=boost;}else if(x[0]=="SLOTQUOTA"&&x.Length>=4){int slot,count;if(int.TryParse(x[2],out slot)&&int.TryParse(x[3],out count)&&slot>=1&&slot<=6&&count>0)RuneEngine.SlotQuota[x[1]+"|"+slot.ToString(CultureInfo.InvariantCulture)]=count;}else if(x[0]=="PRESETQUOTA"&&x.Length>=5){int slot,count;if(int.TryParse(x[3],out slot)&&int.TryParse(x[4],out count)&&slot>=1&&slot<=6&&count>0&&x[1].Length>0)RuneEngine.PresetSlotQuota[RuneEngine.PresetQuotaKey(x[1],x[2],slot)]=count;}else if(x[0]=="AUTOREEVAL"&&x.Length>=5){double min;if(!TryDouble(x[4],out min))min=0;var rule=new RuneEngine.AutoReevalRule();rule.Set=x[1]??"";rule.Slots=x[2]??"";rule.Innate=x[3]??"";rule.Min=min;if(x.Length>=6&&x[5]=="1")rule.Ancient=true;if(rule.Innate.Length>0)RuneEngine.AutoReevalRules.Add(rule);}else if(x[0]=="NAVPIN"&&x.Length>=2){navPinned=x[1]=="1";}else if(x[0]=="CARDMODE"&&x.Length>=2){runeCardMode=x[1]!="0";}else if(x[0]=="LANG"&&x.Length>=2){string l=(x[1]??"").Trim().ToLowerInvariant();if(l=="en"||l=="fr")Loc.Lang=l;}else if(x[0]=="HAMMERPOS"&&x.Length>=3){int hx,hy;if(int.TryParse(x[1],out hx)&&int.TryParse(x[2],out hy)){hammerWindowPos=new Point(hx,hy);hammerPosSaved=true;}}}if(loadedPresets.Count>0)RuneEngine.ReplacePresets(loadedPresets);}catch{}}
+    void LoadRetentionSetting(){try{if(!File.Exists(RetentionSavePath))return;RuneEngine.SeuilAuto=false;RuneEngine.SeuilParSet=false;RuneEngine.SeuilFixeParSet.Clear();RuneEngine.LimiteParSet.Clear();RuneEngine.SeuilFixeParSlot.Clear();RuneEngine.LimiteParSlot.Clear();RuneEngine.AutoRiseMin.Clear();string[] lines=File.ReadAllLines(RetentionSavePath);if(lines.Length==0)return;string[] x=lines[0].Trim().Split('\t');int limit;double value;if(x.Length>=1&&x[0]=="AUTO"){RuneEngine.SeuilAuto=true;RuneEngine.SeuilVenteFixe=false;RuneEngine.SeuilParSet=true;if(x.Length>=2&&int.TryParse(x[1],out limit))RuneEngine.LimiteRunesConservees=Math.Max(10,Math.Min(10000,limit));if(x.Length>=3&&TryDouble(x[2],out value))RuneEngine.SeuilAutoBase=Math.Max(0,value);}else if(x.Length>=2&&x[0]=="FIXED"&&TryDouble(x[1],out value)){RuneEngine.SeuilVenteFixe=true;RuneEngine.ValeurSeuilVenteFixe=Math.Max(0,value);RuneEngine.SeuilApres12=RuneEngine.ValeurSeuilVenteFixe;}else if(x.Length>=2&&x[0]=="DYNAMIC"&&int.TryParse(x[1],out limit)){RuneEngine.SeuilVenteFixe=false;RuneEngine.LimiteRunesConservees=Math.Max(10,Math.Min(10000,limit));}else if(int.TryParse(lines[0].Trim(),out limit)){RuneEngine.SeuilVenteFixe=false;RuneEngine.LimiteRunesConservees=Math.Max(10,Math.Min(10000,limit));}
+      int manaIdx=Array.IndexOf(x,"MANA");double margeVal;if(manaIdx>=0&&manaIdx+2<x.Length){RuneEngine.ManaSaverMode=x[manaIdx+1]=="1";if(TryDouble(x[manaIdx+2],out margeVal))RuneEngine.MargePwrUpStrict=Math.Max(0,margeVal);}
+      for(int i=1;i<lines.Length;i++){string[] p=lines[i].Split('\t');if(p.Length>=2&&p[0]=="SCOPE")RuneEngine.SeuilParSet=p[1]=="SET";else if(p.Length>=5&&p[0]=="AUTOFLOOR"){int slot,n;if(int.TryParse(p[3],out slot)&&int.TryParse(p[4],out n)&&slot>=1&&slot<=6&&n>0&&p[1].Length>0)RuneEngine.AutoRiseMin[RuneEngine.PresetQuotaKey(p[1],p[2],slot)]=n;}else if(p.Length>=4&&p[0]=="AUTOFLOOR"){int slot,n;if(int.TryParse(p[2],out slot)&&int.TryParse(p[3],out n)&&slot>=1&&slot<=6&&n>0)RuneEngine.AutoRiseMin[RuneEngine.SlotThresholdKey(p[1],slot)]=n;}else if(p.Length>=4&&p[0]=="SETSLOTSCORE"){int slot;if(int.TryParse(p[2],out slot)&&slot>=1&&slot<=6&&TryDouble(p[3],out value))RuneEngine.SeuilFixeParSlot[RuneEngine.SlotThresholdKey(p[1],slot)]=Math.Max(0,value);}else if(p.Length>=4&&p[0]=="SETSLOTCOUNT"){int slot;if(int.TryParse(p[2],out slot)&&slot>=1&&slot<=6&&int.TryParse(p[3],out limit)&&limit>=0)RuneEngine.LimiteParSlot[RuneEngine.SlotThresholdKey(p[1],slot)]=limit;}else if(p.Length>=3&&p[0]=="SETSCORE"&&TryDouble(p[2],out value))RuneEngine.SeuilFixeParSet[p[1]]=Math.Max(0,value);else if(p.Length>=3&&p[0]=="SETCOUNT"&&int.TryParse(p[2],out limit)&&limit>=0)RuneEngine.LimiteParSet[p[1]]=limit;}
+      foreach(var kv in RuneEngine.SeuilFixeParSet)for(int slot=1;slot<=6;slot++){string key=RuneEngine.SlotThresholdKey(kv.Key,slot);if(!RuneEngine.SeuilFixeParSlot.ContainsKey(key))RuneEngine.SeuilFixeParSlot[key]=kv.Value;}
+      foreach(var kv in RuneEngine.LimiteParSet)for(int slot=1;slot<=6;slot++){string key=RuneEngine.SlotThresholdKey(kv.Key,slot);if(!RuneEngine.LimiteParSlot.ContainsKey(key))RuneEngine.LimiteParSlot[key]=kv.Value;}}catch{}}
+    void SaveRetentionSetting(){try{var lines=new List<string>();string head=RuneEngine.SeuilAuto?"AUTO\t"+RuneEngine.LimiteRunesConservees.ToString(CultureInfo.InvariantCulture)+"\t"+RuneEngine.SeuilAutoBase.ToString(CultureInfo.InvariantCulture):(RuneEngine.SeuilVenteFixe?"FIXED\t"+RuneEngine.ValeurSeuilVenteFixe.ToString(CultureInfo.InvariantCulture):"DYNAMIC\t"+RuneEngine.LimiteRunesConservees.ToString(CultureInfo.InvariantCulture));lines.Add(head+"\tMANA\t"+(RuneEngine.ManaSaverMode?"1":"0")+"\t"+RuneEngine.MargePwrUpStrict.ToString(CultureInfo.InvariantCulture));lines.Add("SCOPE\t"+(RuneEngine.SeuilAuto||RuneEngine.SeuilParSet?"SET":"ALL"));foreach(var kv in RuneEngine.SeuilFixeParSlot){int bar=kv.Key.LastIndexOf('|');if(bar>0)lines.Add("SETSLOTSCORE\t"+kv.Key.Substring(0,bar)+"\t"+kv.Key.Substring(bar+1)+"\t"+kv.Value.ToString(CultureInfo.InvariantCulture));}foreach(var kv in RuneEngine.LimiteParSlot)if(kv.Value>=0){int bar=kv.Key.LastIndexOf('|');if(bar>0)lines.Add("SETSLOTCOUNT\t"+kv.Key.Substring(0,bar)+"\t"+kv.Key.Substring(bar+1)+"\t"+kv.Value.ToString(CultureInfo.InvariantCulture));}foreach(var kv in RuneEngine.AutoRiseMin)if(kv.Value>0){int bar=kv.Key.LastIndexOf('|');int bar2=bar>0?kv.Key.LastIndexOf('|',bar-1):-1;if(bar2>0)lines.Add("AUTOFLOOR\t"+kv.Key.Substring(0,bar2)+"\t"+kv.Key.Substring(bar2+1,bar-bar2-1)+"\t"+kv.Key.Substring(bar+1)+"\t"+kv.Value.ToString(CultureInfo.InvariantCulture));else if(bar>0)lines.Add("AUTOFLOOR\t"+kv.Key.Substring(0,bar)+"\t"+kv.Key.Substring(bar+1)+"\t"+kv.Value.ToString(CultureInfo.InvariantCulture));}File.WriteAllLines(RetentionSavePath,lines);}catch{}}
     void BuildAncientShineEdges(Bitmap bmp){
       int w=bmp.Width,h=bmp.Height;
       shineMapW=w; shineMapH=h;
@@ -2848,14 +3966,21 @@ f.ShowDialog(owner);
         g.DrawImage(body,d,0,0,body.Width,body.Height,GraphicsUnit.Pixel,ia);
       }
     }
-    void ClosingWithSave(object sender,FormClosingEventArgs e){StopNavAutoHide();ancientShineTimer.Stop();foreach(Image gif in croquis3dGifByKey.Values){try{if(ancientGifHandler!=null)ImageAnimator.StopAnimate(gif,ancientGifHandler);}catch{}}resizeDebounce.Stop();jsonPollTimer.Stop();updateCheckTimer.Stop();SaveRetentionSetting();SaveEngineSettings();SaveSpdSeenBest();SaveRuneChoiceSeen();if(!SaveStock()||!SaveLiveChanges())e.Cancel=true;}
+    void ClosingWithSave(object sender,FormClosingEventArgs e){StopNavAutoHide();searchDebounce.Stop();ancientShineTimer.Stop();foreach(Image gif in croquis3dGifByKey.Values){try{if(ancientGifHandler!=null)ImageAnimator.StopAnimate(gif,ancientGifHandler);}catch{}}resizeDebounce.Stop();jsonPollTimer.Stop();updateCheckTimer.Stop();SaveRetentionSetting();SaveEngineSettings();SaveSpdSeenBest();SaveRuneChoiceSeen();if(!SaveStock()||!SaveLiveChanges())e.Cancel=true;}
     bool SaveStock(){try{var lines=RuneEngine.Stocks.Select(x=>(x.Ancient?"1":"0")+"\t"+x.Type+"\t"+x.Set+"\t"+x.Stat+"\t"+x.Grade+"\t"+x.Amount);File.WriteAllLines(StockSavePath,lines);return true;}catch(Exception ex){MessageBox.Show(Loc.T("save_stock_fail",ex.Message),"Rune Manager",MessageBoxButtons.OK,MessageBoxIcon.Error);return false;}}
     void LoadSavedStock(string jsonPath){if(!File.Exists(StockSavePath))return;try{
       // Un export plus récent contient le stock réel du compte et ne doit jamais
       // être écrasé par une ancienne sauvegarde locale (notamment des zéros).
       if(File.Exists(jsonPath)&&File.GetLastWriteTimeUtc(StockSavePath)<=File.GetLastWriteTimeUtc(jsonPath))return;
       var saved=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);var extra=new List<string[]>();foreach(string line in File.ReadAllLines(StockSavePath)){string[] p=line.Split('\t');int grade,amount;if(p.Length==6&&int.TryParse(p[4],out grade)&&int.TryParse(p[5],out amount)){saved[p[0]+"|"+p[1]+"|"+p[2]+"|"+p[3]+"|"+grade]=amount;extra.Add(p);}}foreach(var x in RuneEngine.Stocks){string key=(x.Ancient?"1":"0")+"|"+x.Type+"|"+x.Set+"|"+x.Stat+"|"+x.Grade;int amount;if(saved.TryGetValue(key,out amount))x.Amount=amount;}var known=new HashSet<string>(RuneEngine.Stocks.Select(x=>(x.Ancient?"1":"0")+"|"+x.Type+"|"+x.Set+"|"+x.Stat+"|"+x.Grade),StringComparer.OrdinalIgnoreCase);foreach(var p in extra){string key=p[0]+"|"+p[1]+"|"+p[2]+"|"+p[3]+"|"+p[4];int grade,amount;if(known.Contains(key)||!int.TryParse(p[4],out grade)||!int.TryParse(p[5],out amount)||amount<=0)continue;RuneEngine.Stocks.Add(new CraftStock{Ancient=p[0]=="1",Type=p[1],Set=p[2],Stat=p[3],Grade=grade,Amount=amount});known.Add(key);}}catch(Exception ex){status.Text="Stock sauvegardé non chargé : "+ex.Message;}}
-    void LoadLiveChanges(string jsonPath,bool restoreLive){liveSavedEvents.Clear();if(!File.Exists(LiveSavePath))return;try{foreach(string line in File.ReadAllLines(LiveSavePath)){if(string.IsNullOrWhiteSpace(line))continue;if(line.IndexOf("\"command\":\"HubUserLogin\"",StringComparison.OrdinalIgnoreCase)>=0||line.IndexOf("\"command\":\"GuestLogin\"",StringComparison.OrdinalIgnoreCase)>=0)continue;bool worldBossOrder=line.IndexOf("\"command\":\"BattleWorldBossStart_v2\"",StringComparison.OrdinalIgnoreCase)>=0&&line.IndexOf("\"unit_id_list\"",StringComparison.OrdinalIgnoreCase)>=0;int protectedCount=RuneEngine.ApplyLiveDeckProtection(all,line);int markerCount=RuneEngine.ApplyLiveRuneMarker(all,line);if(!restoreLive&&!worldBossOrder){if(protectedCount>0||markerCount>0)liveSavedEvents.Add(line);continue;}string message=RuneEngine.ApplyLiveEvent(all,line,true);if(worldBossOrder||protectedCount>0||markerCount>0||message.Length>0)liveSavedEvents.Add(line);}}catch(Exception ex){status.Text="Changements automatiques non restaurés : "+ex.Message;}}
+    static long LastJsonLong(string line,string key){if(string.IsNullOrEmpty(line)||string.IsNullOrEmpty(key))return 0;int i=line.LastIndexOf("\""+key+"\"",StringComparison.Ordinal);if(i<0)return 0;i=line.IndexOf(':',i);if(i<0)return 0;i++;while(i<line.Length&&(line[i]==' '||line[i]=='\t'))i++;int s=i;while(i<line.Length&&line[i]>='0'&&line[i]<='9')i++;long v;return long.TryParse(line.Substring(s,i-s),NumberStyles.Integer,CultureInfo.InvariantCulture,out v)?v:0;}
+    // tvalue est l'horloge du serveur. ts_val repart en arrière d'un combat à l'autre,
+    // donc un vieux drop paraissait plus récent que le JSON et la rune vendue revenait.
+    static long LiveEventTs(string line){long tv=LastJsonLong(line,"tvalue");return tv>0?tv:LastJsonLong(line,"ts_val");}
+    // Le JSON SWEX est le compte au moment de l'export. On ne rejoue que les ventes et
+    // les gains du live log strictement plus récents que ce tvalue. Un réimport ne
+    // réinjecte plus une rune déjà absente du fichier.
+    void LoadLiveChanges(string jsonPath,bool restoreLive){liveSavedEvents.Clear();if(!File.Exists(LiveSavePath))return;try{long snapshotTs=RuneEngine.SnapshotTs;foreach(string line in File.ReadAllLines(LiveSavePath)){if(string.IsNullOrWhiteSpace(line))continue;if(line.IndexOf("\"command\":\"HubUserLogin\"",StringComparison.OrdinalIgnoreCase)>=0||line.IndexOf("\"command\":\"GuestLogin\"",StringComparison.OrdinalIgnoreCase)>=0)continue;bool worldBossOrder=line.IndexOf("\"command\":\"BattleWorldBossStart_v2\"",StringComparison.OrdinalIgnoreCase)>=0&&line.IndexOf("\"unit_id_list\"",StringComparison.OrdinalIgnoreCase)>=0;int protectedCount=RuneEngine.ApplyLiveDeckProtection(all,line);int markerCount=RuneEngine.ApplyLiveRuneMarker(all,line);long eventTs=LiveEventTs(line);bool afterSnapshot=snapshotTs>0&&eventTs>snapshotTs;bool applyInventory=afterSnapshot||(snapshotTs<=0&&restoreLive);if(!applyInventory&&!worldBossOrder){if(protectedCount>0||markerCount>0)liveSavedEvents.Add(line);continue;}string message=applyInventory?RuneEngine.ApplyLiveEvent(all,line,true):"";if(worldBossOrder||protectedCount>0||markerCount>0||message.Length>0||afterSnapshot)liveSavedEvents.Add(line);}}catch(Exception ex){status.Text="Changements automatiques non restaurés : "+ex.Message;}}
     void LoadUpgradeCaps(string jsonPath){upgradeCaps.Clear();craftPotentials.Clear();try{if(File.Exists(CapsSavePath)&&File.GetLastWriteTimeUtc(CapsSavePath)>File.GetLastWriteTimeUtc(jsonPath))foreach(string line in File.ReadAllLines(CapsSavePath)){string[] p=line.Split('\t');long id;double cap;if(p.Length==2&&long.TryParse(p[0],out id)&&double.TryParse(p[1],NumberStyles.Any,CultureInfo.InvariantCulture,out cap))upgradeCaps[id]=cap;}if(File.Exists(CraftPotentialSavePath)&&File.GetLastWriteTimeUtc(CraftPotentialSavePath)>File.GetLastWriteTimeUtc(jsonPath))foreach(string line in File.ReadAllLines(CraftPotentialSavePath)){string[] p=line.Split('\t');long id;double value;if(p.Length==2&&long.TryParse(p[0],out id)&&double.TryParse(p[1],NumberStyles.Any,CultureInfo.InvariantCulture,out value))craftPotentials[id]=value;}upgradeCaps.Clear();craftPotentials.Clear();}catch(Exception ex){status.Text="Potential sauvegardé non restauré : "+ex.Message;}}
     bool SaveLiveChanges(){return SaveLiveChanges(false);}
     bool SaveLiveChanges(bool quiet){try{File.WriteAllLines(LiveSavePath,liveSavedEvents);File.WriteAllLines(CapsSavePath,upgradeCaps.Select(x=>x.Key+"\t"+x.Value.ToString(CultureInfo.InvariantCulture)));File.WriteAllLines(CraftPotentialSavePath,craftPotentials.Select(x=>x.Key+"\t"+x.Value.ToString(CultureInfo.InvariantCulture)));return true;}catch(Exception ex){if(!quiet)MessageBox.Show("Sauvegarde des changements automatiques impossible : "+ex.Message,"Rune Manager",MessageBoxButtons.OK,MessageBoxIcon.Error);return false;}}

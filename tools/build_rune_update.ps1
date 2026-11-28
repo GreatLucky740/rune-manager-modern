@@ -12,18 +12,33 @@ try {
   $src+='rune_manager_app\PremiumRuneArt.cs'
   $src+='rune_manager_app\Accel.cs'
   $src+='rune_manager_app\ShellLayout.cs'
+  $src+='rune_manager_app\RuneCardBoard.cs'
+  $src+='rune_manager_app\PvpTeamsForm.cs'
+  $src+='rune_manager_app\CairosTeamsForm.cs'
+  $src+='rune_manager_app\KeepAverageForm.cs'
+  $src+='rune_manager_app\TutorialTour.cs'
+  $src+='rune_manager_app\Perf.cs'
+  $src+='rune_manager_app\RuneEngineCache.cs'
+  $src+='rune_manager_app\TeamCard.cs'
   $refs+=Get-ChildItem 'rune_manager_app\assets\runes\detailed-v1' -Filter 'glyph-*.png'|ForEach-Object {'/resource:'+$_.FullName+',RuneArt.'+$_.Name}
   $flavor=if($Stable){@('/define:WORLD_BOSS_STABLE','/out:outputs\Rune_Manager_Principal_Update.exe')}else{@('/out:outputs\Rune_Manager_Modern_Core_Test.exe')}
   # Icone embarquee dans l'exe (barre des taches / raccourci / explorateur avant meme
   # le lancement). Sans /win32icon, seule l'icone de fenetre a l'execution (Icon=LoadAppIcon())
   # est correcte ; le fichier .exe lui-meme reste generique tant qu'il n'est pas ouvert.
   $icon='/win32icon:rune_manager_app\assets\app_icon.ico'
-  & 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe' /nologo /target:winexe $icon $flavor $refs $src
+  & 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe' /nologo /optimize+ /codepage:65001 /target:winexe $icon $flavor $refs $src
   if($LASTEXITCODE -ne 0){throw 'Compilation application failed'}
-  & 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe' /nologo /target:exe /main:RuneUpdateRegressionTest /out:outputs\RuneUpdateRegressionTest.exe $refs $src rune_manager_app\RuneUpdateRegressionTest.cs
+  & 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe' /nologo /optimize+ /codepage:65001 /target:exe /main:RuneUpdateRegressionTest /out:outputs\RuneUpdateRegressionTest.exe $refs $src rune_manager_app\RuneUpdateRegressionTest.cs
   if($LASTEXITCODE -ne 0){throw 'Compilation tests failed'}
   if($Stable){
-    & 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe' /nologo /target:winexe $icon /out:outputs\Rune_Manager_Update.exe /resource:outputs\Rune_Manager_Principal_Update.exe,Payload.Core rune_manager_app\RuneManagerUpdater.cs
+    $upd=@('/out:outputs\Rune_Manager_Update.exe','/resource:outputs\Rune_Manager_Principal_Update.exe,Payload.Core')
+    if(Test-Path 'outputs\rta-publish\season38.json'){$upd+='/resource:outputs\rta-publish\season38.json,Payload.Season'}
+    if(Test-Path 'outputs\rta-publish\rta-meta-top300.json'){$upd+='/resource:outputs\rta-publish\rta-meta-top300.json,Payload.Meta'}
+    if(Test-Path 'outputs\rta-publish\catalog.json'){$upd+='/resource:outputs\rta-publish\catalog.json,Payload.Catalog'}
+    if(Test-Path 'outputs\rta-publish\monster-icons.pack'){$upd+='/resource:outputs\rta-publish\monster-icons.pack,Payload.Icons'}
+    if(Test-Path 'outputs\rta-publish\teams.json'){$upd+='/resource:outputs\rta-publish\teams.json,Payload.Teams'}
+    if(Test-Path 'outputs\rta-publish\cairos.json'){$upd+='/resource:outputs\rta-publish\cairos.json,Payload.Cairos'}
+    & 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe' /nologo /optimize+ /codepage:65001 /target:winexe $icon $upd rune_manager_app\RuneManagerUpdater.cs
     if($LASTEXITCODE -ne 0){throw 'Compilation updater failed'}
   }
 } finally {Pop-Location}

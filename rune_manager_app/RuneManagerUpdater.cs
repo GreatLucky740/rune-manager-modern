@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
+using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -27,6 +28,12 @@ namespace RuneManagerModernUpdater {
         ExtractPayload(pending);
         ReplaceFile(pending,core);
         try{File.Delete(pending);}catch{}
+        WriteData(data,"Payload.Season","season38.json");
+        WriteData(data,"Payload.Meta","rta-meta-top300.json");
+        WriteMonsterFile(data,"Payload.Catalog","catalog.json");
+        ExtractIconPack(data,"Payload.Icons");
+        WritePvpFile(data,"Payload.Teams","teams.json");
+        WritePvpFile(data,"Payload.Cairos","cairos.json");
         string launcher=Path.Combine(target,"Rune_Manager_Modern.exe");
         string start=File.Exists(launcher)?launcher:core;
         Process.Start(new ProcessStartInfo(start){UseShellExecute=true,WorkingDirectory=File.Exists(launcher)?target:data});
@@ -73,6 +80,77 @@ namespace RuneManagerModernUpdater {
         }
       }
       Thread.Sleep(400);
+    }
+    static void WriteData(string dataRoot,string resource,string fileName){
+      using(var src=Assembly.GetExecutingAssembly().GetManifestResourceStream(resource)){
+        if(src==null)return;
+        string dir=Path.Combine(dataRoot,"assets","rta");
+        Directory.CreateDirectory(dir);
+        string dest=Path.Combine(dir,fileName);
+        string pending=dest+".pending";
+        using(var dst=File.Create(pending)){
+          var buf=new byte[64*1024];int n;
+          while((n=src.Read(buf,0,buf.Length))>0)dst.Write(buf,0,n);
+        }
+        ReplaceFile(pending,dest);
+        try{File.Delete(pending);}catch{}
+      }
+    }
+    static void WriteMonsterFile(string dataRoot,string resource,string fileName){
+      using(var src=Assembly.GetExecutingAssembly().GetManifestResourceStream(resource)){
+        if(src==null)return;
+        string dir=Path.Combine(dataRoot,"assets","monsters");
+        Directory.CreateDirectory(dir);
+        string dest=Path.Combine(dir,fileName);
+        string pending=dest+".pending";
+        using(var dst=File.Create(pending)){
+          var buf=new byte[64*1024];int n;
+          while((n=src.Read(buf,0,buf.Length))>0)dst.Write(buf,0,n);
+        }
+        ReplaceFile(pending,dest);
+        try{File.Delete(pending);}catch{}
+      }
+    }
+    static void WritePvpFile(string dataRoot,string resource,string fileName){
+      using(var src=Assembly.GetExecutingAssembly().GetManifestResourceStream(resource)){
+        if(src==null)return;
+        string dir=Path.Combine(dataRoot,"assets","pvp");
+        Directory.CreateDirectory(dir);
+        string dest=Path.Combine(dir,fileName);
+        string pending=dest+".pending";
+        using(var dst=File.Create(pending)){
+          var buf=new byte[64*1024];int n;
+          while((n=src.Read(buf,0,buf.Length))>0)dst.Write(buf,0,n);
+        }
+        ReplaceFile(pending,dest);
+        try{File.Delete(pending);}catch{}
+      }
+    }
+    static void ExtractIconPack(string dataRoot,string resource){
+      using(var src=Assembly.GetExecutingAssembly().GetManifestResourceStream(resource)){
+        if(src==null)return;
+        string dir=Path.Combine(dataRoot,"assets","monsters");
+        Directory.CreateDirectory(dir);
+        var br=new BinaryReader(src);
+        byte[] magic=br.ReadBytes(4);
+        if(magic.Length!=4||magic[0]!=(byte)'R'||magic[1]!=(byte)'M'||magic[2]!=(byte)'I'||magic[3]!=(byte)'C')return;
+        int count=br.ReadInt32();
+        for(int i=0;i<count;i++){
+          int nameLen=br.ReadInt32();
+          if(nameLen<=0||nameLen>200)throw new InvalidOperationException("Pack icônes illisible.");
+          string name=Encoding.UTF8.GetString(br.ReadBytes(nameLen));
+          if(name.IndexOf("..")>=0||name.IndexOf('/')>=0||name.IndexOf('\\')>=0)throw new InvalidOperationException("Pack icônes illisible.");
+          int len=br.ReadInt32();
+          if(len<0||len>20000000)throw new InvalidOperationException("Pack icônes illisible.");
+          byte[] bytes=br.ReadBytes(len);
+          if(bytes.Length!=len)throw new EndOfStreamException();
+          string dest=Path.Combine(dir,name);
+          string pending=dest+".pending";
+          File.WriteAllBytes(pending,bytes);
+          ReplaceFile(pending,dest);
+          try{File.Delete(pending);}catch{}
+        }
+      }
     }
     static void ExtractPayload(string dest){
       using(var src=Assembly.GetExecutingAssembly().GetManifestResourceStream("Payload.Core")){

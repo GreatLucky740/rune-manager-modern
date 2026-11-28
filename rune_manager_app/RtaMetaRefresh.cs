@@ -33,6 +33,37 @@ namespace RuneManagerModern {
     static string S(object x){return Convert.ToString(x??"");}
     static readonly JavaScriptSerializer Js=new JavaScriptSerializer{MaxJsonLength=int.MaxValue,RecursionLimit=128};
 
+    static string HttpGetPublic(string url){
+      ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
+      var req=(HttpWebRequest)WebRequest.Create(url);
+      req.Timeout=45000;req.ReadWriteTimeout=45000;req.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
+      req.UserAgent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36";
+      req.Accept="application/json";req.Referer="https://www.swlens.io/webapp/bestiary";
+      using(var response=req.GetResponse())using(var stream=response.GetResponseStream())using(var reader=new StreamReader(stream,Encoding.UTF8))return reader.ReadToEnd();
+    }
+    static void ApplyCatalogNames(List<RtaMonster> list,string catalogPath){
+      if(list==null||list.Count==0||string.IsNullOrEmpty(catalogPath)||!File.Exists(catalogPath))return;
+      var names=new Dictionary<int,string>();
+      foreach(var raw in A(Js.DeserializeObject(File.ReadAllText(catalogPath)))){var d=D(raw);int id=I(G(d,"id"));if(id<=0)continue;string n=S(G(d,"name"));if(n.Length>0)names[id]=n;}
+      foreach(var m in list){string n;if(names.TryGetValue(m.Id,out n))m.Name=n;}
+    }
+    static List<RtaMonster> TrySwLensPublic(){
+      var all=new List<RtaMonster>();
+      try{
+        foreach(string period in new[]{"s39","s38"}){
+          all.Clear();
+          string url="https://www.swlens.io/api/public/rta/top/solo?sort=pick_rate&limit=1000&min=0&level=0&period="+period;
+          var root=D(Js.DeserializeObject(HttpGetPublic(url)));
+          foreach(var raw in A(G(root,"rows"))){
+            var d=D(raw);if(d==null)continue;
+            int id=I(G(d,"monster_id"));if(id<=0)continue;
+            all.Add(new RtaMonster{Id=id,Name=S(G(d,"monster_name")),ImageFile=S(G(d,"image_filename")),WinRate=F(G(d,"win_rate")),PickRate=F(G(d,"pick_rate")),BanRate=F(G(d,"ban_rate")),LeadRate=F(G(d,"lead_rate")),Played=I(G(d,"pick_count"))});
+          }
+          if(all.Count>=50)return all.GroupBy(x=>x.Id).Select(g=>g.OrderByDescending(x=>x.Played).First()).ToList();
+        }
+      }catch{}
+      return new List<RtaMonster>();
+    }
     static string HttpGet(string url,bool lucksack){
       ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
       var req=(HttpWebRequest)WebRequest.Create(url);
@@ -108,13 +139,16 @@ namespace RuneManagerModern {
       Directory.CreateDirectory(rtaDir);
       string seasonPath=Path.Combine(rtaDir,"season38.json");
       string metaPath=Path.Combine(rtaDir,"rta-meta-top300.json");
-      var lucksack=TryLuckSack();
+      int liveSeason=0;
+      var lucksack=TrySwLensPublic();
+      if(lucksack.Count>=50)liveSeason=39;else lucksack=TryLuckSack();
       bool lsOk=lucksack.Count>=50;
+      if(lsOk)ApplyCatalogNames(lucksack,catalogPath);
       var local=new Dictionary<int,RtaMonster>();
       object savedPairs=null;int localSeason=38;
       if(File.Exists(seasonPath)){
         var localRoot=D(Js.DeserializeObject(File.ReadAllText(seasonPath)));
-        savedPairs=G(localRoot,"pairs");localSeason=I(G(localRoot,"season"));if(localSeason<=0)localSeason=38;
+        savedPairs=G(localRoot,"pairs");localSeason=I(G(localRoot,"season"));if(localSeason<=0)localSeason=38;if(liveSeason>0)localSeason=liveSeason;
         foreach(var raw in A(G(localRoot,"monsters"))){var x=A(raw);if(x.Length<9)continue;int id=I(x[0]);if(id>0&&!local.ContainsKey(id))local[id]=new RtaMonster{Id=id,Name=S(x[1]),Slug=S(x[2]),ImageFile=S(x[3]),WinRate=F(x[4]),PickRate=F(x[5]),BanRate=F(x[6]),LeadRate=F(x[7]),Played=I(x[8])};}
       }
       if(lsOk){
@@ -123,6 +157,7 @@ namespace RuneManagerModern {
         if(savedPairs!=null)seasonOut["pairs"]=savedPairs;
         File.WriteAllText(seasonPath,Js.Serialize(seasonOut),Encoding.UTF8);
       }
+      try{
       var latest=SbAll("monster_stats","season_id","order=season_id.desc",1);
       string seasonId=latest.Count>0?S(G(latest[0],"season_id")):"";
       var swRows=string.IsNullOrEmpty(seasonId)?new List<Dictionary<string,object>>():SbAll("monster_stats","monster_id,play_rate,win_rate,ban_rate,season_id","season_id=eq."+Uri.EscapeDataString(seasonId));
@@ -192,7 +227,10 @@ namespace RuneManagerModern {
       var root=new Dictionary<string,object>{{"source",new Dictionary<string,object>{{"lucksack",lsOk?"api.swarena.gg":"season38.json"},{"swlens","supabase live"}}},{"season",localSeason},{"created",DateTime.UtcNow.ToString("o")},{"swlens_season_id",seasonId},{"monsters",pack}};
       File.WriteAllText(metaPath,Js.Serialize(root),Encoding.UTF8);
       RtaBuildOptimizer.RtaMetaBuilds.Reload(catalogPath);
-      return (lsOk?"LuckSack live • ":"LuckSack hors ligne, snapshot local • ")+"SWLens saison "+seasonId+" • top "+pack.Count+" • "+withSets+" avec sets";
+      return (lsOk?"Saison "+localSeason+" • ":"Snapshot local • ")+"SWLens saison "+seasonId+" • top "+pack.Count+" • "+withSets+" avec sets";
+      }catch{
+        return lsOk?"Saison "+localSeason+" • taux win / pick / ban mis à jour":"Saison "+localSeason+" • snapshot local";
+      }
     }
   }
 }

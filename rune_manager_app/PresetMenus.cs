@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Linq;
@@ -43,7 +44,7 @@ namespace RuneManagerModern {
     // qu'on soit en train de choisir ou juste en train de regarder.
     static readonly Color PreferredColor=Color.FromArgb(125,30,35);
     static readonly Color AcceptableColor=Color.FromArgb(25,65,125);
-    static bool PresetDropColumn(int col){return col==0||(col>=2&&col<=20);}
+    static bool PresetDropColumn(int col){return col==0||(col>=2&&col<=12)||(col>=13&&col<=20);}
     static bool PresetMainColumn(int col){return col>=15&&col<=20;}
     static readonly string[] PresetSetOrder={"Energy","Guard","Swift","Blade","Rage","Focus","Endure","Fatal","Despair","Vampire","Violent","Nemesis","Will","Shield","Revenge","Destroy","Fight","Determination","Enhance","Accuracy","Tolerance","Seal","Intangible"};
     static readonly string[] Slot2Mains={"HP%","Atk%","Def%","Spd","HP+","Atk+","Def+"};
@@ -117,6 +118,7 @@ namespace RuneManagerModern {
         if(PresetDropColumn(e.ColumnIndex)){int x=e.CellBounds.Right-12,y=e.CellBounds.Y+Math.Max(6,e.CellBounds.Height/2-2);e.Graphics.FillPolygon(Brushes.White,new[]{new Point(x-4,y-2),new Point(x+4,y-2),new Point(x,y+3)});}
         e.Paint(e.ClipBounds,DataGridViewPaintParts.Border);e.Handled=true;
       };
+      g.CellValueChanged+=(s,e)=>{};
       Action<int,int> open=(row,col)=>{if(row<0||!PresetDropColumn(col))return;if(PresetMainColumn(col)&&g.Rows[row].Cells[1].ReadOnly)return;g.EndEdit();var rect=g.GetCellDisplayRectangle(col,row,true);CreatePresetMenu(g,row,col).Show(g,new Point(rect.Left,rect.Top+Math.Min(30,rect.Height)));};
       g.CellClick+=(s,e)=>open(e.RowIndex,e.ColumnIndex);
       g.KeyDown+=(s,e)=>{if((e.KeyCode==Keys.Space||e.KeyCode==Keys.Enter||e.KeyCode==Keys.F4)&&g.CurrentCell!=null&&PresetDropColumn(g.CurrentCell.ColumnIndex)){open(g.CurrentCell.RowIndex,g.CurrentCell.ColumnIndex);e.Handled=true;e.SuppressKeyPress=true;}};

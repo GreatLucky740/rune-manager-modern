@@ -33,6 +33,7 @@ namespace RuneManagerModern {
       if(matched.Count>0)lines.Add(Loc.T("explain_rules_hit",string.Join(" ; ",matched.Select(x=>x.Name+" +"+x.Bonus.ToString("0.###"))),rules.ToString("0.###")));
       else lines.Add(Loc.T("explain_rules_none"));
       lines.Add(Loc.T("explain_final",(raw+bonus+rules).ToString("0.000")));
+      if(source.QuotaMalusPct>0.001)lines.Add(Loc.T("explain_quota"));
       return string.Join("\r\n",lines);
     }
     public static string ExplainGem(RuneRow source){
@@ -280,6 +281,7 @@ namespace RuneManagerModern {
         if(g.Rows[i].Height!=h)g.Rows[i].Height=h;
       }
     }
+    static void RefreshPresetStatTotal(DataGridView g,int row){}
     void AddPresetGridRow(DataGridView g,int controlRow,string[] stats){
       if(g==null)return;
       var used=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -290,6 +292,7 @@ namespace RuneManagerModern {
       if(src>=0){for(int c=0;c<g.Columns.Count;c++)g.Rows[row].Cells[c].Value=g.Rows[src].Cells[c].Value;}
       else{g.Rows[row].Cells[0].Value="100%";for(int i=0;i<stats.Length;i++)g.Rows[row].Cells[i+2].Value="0%";}
       g.Rows[row].Cells[1].Value=name;g.Rows[row].Cells[1].ReadOnly=false;
+      RefreshPresetStatTotal(g,row);
       try{g.CurrentCell=g.Rows[row].Cells[1];}catch{}
     }
     void RemovePresetGridRow(DataGridView g,int controlRow){RemovePresetGridRow(g,controlRow,true);}
@@ -335,7 +338,7 @@ namespace RuneManagerModern {
       if(col!=null&&!col.Items.Contains(factor))col.Items.Add(factor);
       int i=g.Rows.Add();var cells=g.Rows[i].Cells;
       cells[0].Value=factor;cells[1].Value=p.Name;cells[1].ReadOnly=false;
-      for(int n=0;n<stats.Length;n++){double w;string pct=RuneEngine.FormatStatWeight(p.W.TryGetValue(stats[n],out w)?w:0);var statCol=g.Columns[n+2] as DataGridViewComboBoxColumn;if(statCol!=null&&!statCol.Items.Contains(pct))statCol.Items.Add(pct);cells[n+2].Value=pct;}
+      for(int n=0;n<stats.Length;n++){double wv;p.W.TryGetValue(stats[n],out wv);string text=RuneEngine.FormatStatWeight(wv);var statCol=g.Columns[n+2] as DataGridViewComboBoxColumn;if(statCol!=null&&!statCol.Items.Contains(text))statCol.Items.Add(text);cells[n+2].Value=text;}
       cells[13].Value=JoinOrderedNames(p.Preferred,PresetSetOrder);cells[14].Value=JoinOrderedNames(p.Accepted,PresetSetOrder);
       HashSet<string> mains;
       cells[15].Value=p.Main.TryGetValue(2,out mains)?JoinOrderedNames(mains,Slot2Mains):"";
@@ -353,7 +356,7 @@ namespace RuneManagerModern {
         var c=g.Rows[i].Cells;
         string name=(Convert.ToString(c[1].Value)??"").Trim();
         if(name.Length==0)continue;
-        var w=new string[stats.Length];for(int n=0;n<stats.Length;n++)w[n]=RuneEngine.FormatStatWeight(RuneEngine.ParseStatWeight(Convert.ToString(c[n+2].Value),stats[n]));
+        var w=new string[stats.Length];for(int n=0;n<stats.Length;n++)w[n]=Convert.ToString(c[n+2].Value);
         lines.Add("PRESET\t"+name+"\t"+string.Join(",",w)+"\t"+Convert.ToString(c[13].Value)+"\t"+Convert.ToString(c[14].Value)+"\t"+Convert.ToString(c[15].Value)+"\t"+Convert.ToString(c[17].Value)+"\t"+Convert.ToString(c[19].Value)+"\t"+Convert.ToString(c[16].Value)+"\t"+Convert.ToString(c[18].Value)+"\t"+Convert.ToString(c[20].Value)+"\t"+ParsePresetFactor(Convert.ToString(c[0].Value)).ToString(CultureInfo.InvariantCulture));
       }
       return lines.ToArray();
@@ -378,6 +381,7 @@ namespace RuneManagerModern {
           if(name.Length==0||!seen.Add(name))continue;
           var p=x.Length>=11?RuneEngine.MakePreset(x[1],x[2].Split(','),x[3],x[4],x[5],x[6],x[7],x[8],x[9],x[10]):RuneEngine.MakePreset(x[1],x[2].Split(','),x[3],x[4],x[5],x[6],x[7]);
           if(x.Length>=12)p.ScoreFactor=ParsePresetFactor(x[11]);
+          if(x.Length>=13)RuneEngine.ApplyGemRanks(p,x[12]);
           presets.Add(p);
         }else if(x[0]=="FACTOR"&&x.Length>=3){
           for(int n=0;n<presets.Count;n++)if(string.Equals(presets[n].Name,x[1],StringComparison.OrdinalIgnoreCase)){presets[n].ScoreFactor=ParsePresetFactor(x[2]);break;}
@@ -413,6 +417,11 @@ namespace RuneManagerModern {
         if(ApplyPresetShare(g,controlRow,stats,lines,true))status.Text=Loc.T("preset_import_ok",g.Rows.Count-controlRow-1);
       }
     }
+    string GemRanksFromCells(DataGridViewCellCollection c){
+      var bits=new string[11];
+      for(int n=0;n<11;n++){object tag=c[n+2].Tag;int gem=tag is int?(int)tag:0;if(gem<0)gem=0;if(gem>3)gem=3;bits[n]=gem.ToString(CultureInfo.InvariantCulture);}
+      return string.Join(",",bits);
+    }
     bool TryCommitPresetGrid(DataGridView g,int controlRow,string[] stats){
       var next=new List<Preset>();var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
       for(int i=Math.Max(0,controlRow+1);i<g.Rows.Count;i++){
@@ -421,7 +430,7 @@ namespace RuneManagerModern {
         string name=(Convert.ToString(c[1].Value)??"").Trim();
         if(name.Length==0){MessageBox.Show(Loc.T("preset_name_empty"),Loc.T("preset_win_title"),MessageBoxButtons.OK,MessageBoxIcon.Warning);return false;}
         if(!seen.Add(name)){MessageBox.Show(Loc.T("preset_name_dup",name),Loc.T("preset_win_title"),MessageBoxButtons.OK,MessageBoxIcon.Warning);return false;}
-        var w=new string[stats.Length];for(int n=0;n<stats.Length;n++)w[n]=RuneEngine.FormatStatWeight(RuneEngine.ParseStatWeight(Convert.ToString(c[n+2].Value),stats[n]));
+        var w=new string[stats.Length];for(int n=0;n<stats.Length;n++)w[n]=Convert.ToString(c[n+2].Value);
         var p=RuneEngine.MakePreset(name,w,Convert.ToString(c[13].Value),Convert.ToString(c[14].Value),Convert.ToString(c[15].Value),Convert.ToString(c[17].Value),Convert.ToString(c[19].Value),Convert.ToString(c[16].Value),Convert.ToString(c[18].Value),Convert.ToString(c[20].Value));
         p.ScoreFactor=ParsePresetFactor(Convert.ToString(c[0].Value));
         next.Add(p);
@@ -457,7 +466,7 @@ namespace RuneManagerModern {
     }
     void ShowPresetStock(){
       var f=new Form{Text=Loc.T("preset_stock_title"),Size=new Size(980,680),StartPosition=FormStartPosition.CenterParent};var g=new BufferedGrid{Dock=DockStyle.Fill,ReadOnly=true,AllowUserToAddRows=false,RowHeadersVisible=false,AutoGenerateColumns=false};g.Columns.Add(new DataGridViewImageColumn{HeaderText="Set",Width=40,ImageLayout=DataGridViewImageCellLayout.Zoom});g.Columns.Add("SetName","Set");for(int n=1;n<=6;n++)g.Columns.Add("S"+n,"Slot "+n+" : stock / bonus");
-      foreach(string setName in RuneEngine.AutoKeepThresholds.Keys.OrderBy(x=>x,StringComparer.OrdinalIgnoreCase)){int[] c;if(!RuneEngine.PresetSlotCounts.TryGetValue(setName,out c)||c==null)c=new int[6];var values=new List<object>{GetSetIcon(setName),setName};for(int n=1;n<=6;n++)values.Add(c[n-1]+(c[n-1]<=RuneEngine.StockSlotTarget?" / +1":" / top "+RuneEngine.StockSlotTarget+" +1"));g.Rows.Add(values.ToArray());}g.AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.AllCells;f.Controls.Add(g);f.ShowDialog(this);
+      foreach(string setName in RuneEngine.AutoKeepThresholds.Keys.OrderBy(x=>RuneEngine.SetOrder(x)).ThenBy(x=>x,StringComparer.OrdinalIgnoreCase)){int[] c;if(!RuneEngine.PresetSlotCounts.TryGetValue(setName,out c)||c==null)c=new int[6];var values=new List<object>{GetSetIcon(setName),setName};for(int n=1;n<=6;n++)values.Add(c[n-1]+(c[n-1]<=RuneEngine.StockSlotTarget?" / +1":" / top "+RuneEngine.StockSlotTarget+" +1"));g.Rows.Add(values.ToArray());}g.AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.AllCells;f.Controls.Add(g);f.ShowDialog(this);
     }
     // Bouton "Règles" : liste toutes les regles de bonus/malus pur (RuneEngine.ScoreRules),
     // appliquees une fois sur le Potential final (voir RuneEngine.RuleBonus), INDEPENDANTES

@@ -156,6 +156,41 @@ static class RuneUpdateRegressionTest {
     var slot1Spd=new RuneRow{Set="Violent",Slot=1,Main="Atk+",Grade=5,Stars=6,Level=12};slot1Spd.Subs.Add(new SubStat{Stat="Spd",Value=24});
     Check(!(bool)keepM.Invoke(null,new object[]{slot2Spd}),"slot 2 spd does not auto-keep");
     Check((bool)keepM.Invoke(null,new object[]{slot1Spd}),"slot 1 spd still auto-keeps");
+    var earlySpd=new RuneRow{Set="Destroy",Slot=1,Main="Atk+",Grade=4,Stars=6,Level=9};earlySpd.Subs.Add(new SubStat{Stat="Spd",Value=21});
+    double oldDestroySpd;RuneEngine.AutoKeepThresholds["Destroy"].TryGetValue("Spd",out oldDestroySpd);RuneEngine.AutoKeepThresholds["Destroy"]["Spd"]=20;
+    Check((bool)keepM.Invoke(null,new object[]{earlySpd}),"spd already at the auto-keep threshold is protected before +12");
+    earlySpd.Subs[0].Value=19;Check(!(bool)keepM.Invoke(null,new object[]{earlySpd}),"spd under the auto-keep threshold stays unprotected when no roll remains");
+    var grow=new RuneRow{Set="Destroy",Slot=1,Main="Atk+",Grade=4,Stars=6,Level=6};grow.Subs.Add(new SubStat{Stat="Spd",Value=14});
+    Check((bool)keepM.Invoke(null,new object[]{grow}),"one remaining max spd roll can reach the auto-keep threshold");
+    grow.Subs[0].Value=13;Check(!(bool)keepM.Invoke(null,new object[]{grow}),"one remaining max spd roll still short of the threshold");
+    var future=new RuneRow{Set="Destroy",Slot=1,Main="Atk+",Grade=5,Stars=6,Level=0};future.Subs.Add(new SubStat{Stat="HP%",Value=8});
+    Check((bool)keepM.Invoke(null,new object[]{future}),"a free line plus remaining rolls can still reach the spd threshold");
+    var locked=new RuneRow{Set="Destroy",Slot=1,Main="Atk+",Grade=5,Stars=6,Level=12};
+    locked.Subs.Add(new SubStat{Stat="HP%",Value=8});locked.Subs.Add(new SubStat{Stat="Atk%",Value=8});locked.Subs.Add(new SubStat{Stat="Def%",Value=8});locked.Subs.Add(new SubStat{Stat="Res%",Value=8});
+    Check(!(bool)keepM.Invoke(null,new object[]{locked}),"plus 12 with no room for spd cannot invent the threshold");
+    RuneEngine.AutoKeepThresholds["Destroy"]["Spd"]=oldDestroySpd;
+    double oldViolentSpd,oldViolentDef,oldViolentFlat;
+    RuneEngine.AutoKeepThresholds["Violent"].TryGetValue("Spd",out oldViolentSpd);
+    RuneEngine.AutoKeepThresholds["Violent"].TryGetValue("Def%",out oldViolentDef);
+    RuneEngine.AutoKeepThresholds["Violent"].TryGetValue("Flat46Spd",out oldViolentFlat);
+    RuneEngine.AutoKeepThresholds["Violent"]["Spd"]=30;
+    RuneEngine.AutoKeepThresholds["Violent"]["Def%"]=20;
+    RuneEngine.AutoKeepThresholds["Violent"]["Flat46Spd"]=20;
+    var flat4=new RuneRow{Set="Violent",Slot=4,Main="Def+",MainValue=118,Grade=5,Stars=6,Level=12};
+    flat4.Subs.Add(new SubStat{Stat="Def%",Value=26});flat4.Subs.Add(new SubStat{Stat="Spd",Value=6});
+    Check(!(bool)keepM.Invoke(null,new object[]{flat4}),"flat slot 4 ignores percent auto-keep");
+    var pct4=new RuneRow{Set="Violent",Slot=4,Main="Def%",Grade=5,Stars=6,Level=12};
+    pct4.Subs.Add(new SubStat{Stat="Def%",Value=26});
+    Check((bool)keepM.Invoke(null,new object[]{pct4}),"percent slot 4 still follows def auto-keep");
+    var flatFast=new RuneRow{Set="Violent",Slot=4,Main="Def+",Grade=5,Stars=6,Level=12};
+    flatFast.Subs.Add(new SubStat{Stat="Spd",Value=22});
+    Check((bool)keepM.Invoke(null,new object[]{flatFast}),"flat slot 4 is kept by flat 4/6 spd");
+    var flatSlow=new RuneRow{Set="Violent",Slot=6,Main="HP+",Grade=5,Stars=6,Level=12};
+    flatSlow.Subs.Add(new SubStat{Stat="Spd",Value=12});
+    Check(!(bool)keepM.Invoke(null,new object[]{flatSlow}),"flat slot 6 under flat 4/6 spd stays unprotected");
+    RuneEngine.AutoKeepThresholds["Violent"]["Spd"]=oldViolentSpd;
+    RuneEngine.AutoKeepThresholds["Violent"]["Def%"]=oldViolentDef;
+    RuneEngine.AutoKeepThresholds["Violent"]["Flat46Spd"]=oldViolentFlat;
     var pwr2=new RuneRow{Set="Violent",Slot=2,Main="Atk%",Grade=5,Stars=6,Level=6};pwr2.Subs.Add(new SubStat{Stat="Spd",Value=12});
     var pwr1=new RuneRow{Set="Violent",Slot=1,Main="Atk+",Grade=5,Stars=6,Level=6};pwr1.Subs.Add(new SubStat{Stat="Spd",Value=12});
     Check(!(bool)pwrM.Invoke(null,new object[]{pwr2}),"slot 2 spd does not power-up from simulated spd");
@@ -721,41 +756,41 @@ static class RuneUpdateRegressionTest {
         Check((string)joinSets.Invoke(null,new object[]{new[]{"Intangible","Fight","Will","Violent","Rage","Blade","Swift"},setOrder})=="Swift,Blade,Rage,Violent,Will,Fight,Intangible","set chips follow dropdown order");
         for(int presetRow=0;presetRow<g.Rows.Count;presetRow++){
           if(g.Rows[presetRow].IsNewRow)continue;
-          string prefSets=Convert.ToString(g.Rows[presetRow].Cells[13].Value)??"";
-          string accSets=Convert.ToString(g.Rows[presetRow].Cells[14].Value)??"";
+          string prefSets=Convert.ToString(g.Rows[presetRow].Cells[14].Value)??"";
+          string accSets=Convert.ToString(g.Rows[presetRow].Cells[15].Value)??"";
           var prefParts=prefSets.Split(',').Select(x=>x.Trim()).Where(x=>x.Length>0).ToArray();
           var accParts=accSets.Split(',').Select(x=>x.Trim()).Where(x=>x.Length>0).ToArray();
           Check(prefSets==(string)joinSets.Invoke(null,new object[]{prefParts,setOrder}),"preferred sets stay in dropdown order");
           Check(accSets==(string)joinSets.Invoke(null,new object[]{accParts,setOrder}),"accepted sets stay in dropdown order");
         }
-        using(var slot2=(ContextMenuStrip)typeof(MainForm).GetMethod("CreatePresetMenu",flags).Invoke(form,new object[]{g,0,15})){
+        using(var slot2=(ContextMenuStrip)typeof(MainForm).GetMethod("CreatePresetMenu",flags).Invoke(form,new object[]{g,0,16})){
           Check(slot2.Items.OfType<ToolStripMenuItem>().Any(x=>x.Text=="Spd")&&!slot2.Items.OfType<ToolStripMenuItem>().Any(x=>x.Text=="CtD%"),"slot 2 menu lists Spd not CtD");
-          var current=Convert.ToString(g.Rows[0].Cells[15].Value)??"";
+          var current=Convert.ToString(g.Rows[0].Cells[16].Value)??"";
           var selected=current.Split(',').Select(x=>x.Trim()).Where(x=>x.Length>0).ToList();
           Check(selected.Count>0,"slot 2 cell has at least one main");
           var marked=slot2.Items.OfType<ToolStripMenuItem>().First(x=>x.Text==selected[0]);
           Check(marked.BackColor.R>marked.BackColor.B,"existing slot 2 main is highlighted");
           bool hadDef=selected.Contains("Def%");
           slot2.Items.OfType<ToolStripMenuItem>().First(x=>x.Text=="Def%").PerformClick();
-          bool hasDef=(Convert.ToString(g.Rows[0].Cells[15].Value)??"").Split(',').Select(x=>x.Trim()).Contains("Def%");
+          bool hasDef=(Convert.ToString(g.Rows[0].Cells[16].Value)??"").Split(',').Select(x=>x.Trim()).Contains("Def%");
           Check(hasDef!=hadDef,"slot 2 menu toggles Def%");
         }
-        using(var slot4=(ContextMenuStrip)typeof(MainForm).GetMethod("CreatePresetMenu",flags).Invoke(form,new object[]{g,0,17})){
+        using(var slot4=(ContextMenuStrip)typeof(MainForm).GetMethod("CreatePresetMenu",flags).Invoke(form,new object[]{g,0,18})){
           Check(slot4.Items.OfType<ToolStripMenuItem>().Any(x=>x.Text=="CtD%")&&!slot4.Items.OfType<ToolStripMenuItem>().Any(x=>x.Text=="Spd"),"slot 4 menu lists CtD not Spd");
         }
-        using(var slot6=(ContextMenuStrip)typeof(MainForm).GetMethod("CreatePresetMenu",flags).Invoke(form,new object[]{g,0,19})){
+        using(var slot6=(ContextMenuStrip)typeof(MainForm).GetMethod("CreatePresetMenu",flags).Invoke(form,new object[]{g,0,20})){
           Check(slot6.Items.OfType<ToolStripMenuItem>().Any(x=>x.Text=="Acc%")&&!slot6.Items.OfType<ToolStripMenuItem>().Any(x=>x.Text=="Spd"),"slot 6 menu lists Acc not Spd");
         }
-        using(var acc=(ContextMenuStrip)typeof(MainForm).GetMethod("CreatePresetMenu",flags).Invoke(form,new object[]{g,0,16})){
+        using(var acc=(ContextMenuStrip)typeof(MainForm).GetMethod("CreatePresetMenu",flags).Invoke(form,new object[]{g,0,17})){
           Check(acc.Items.OfType<ToolStripMenuItem>().Any(x=>x.Text=="Spd")&&!acc.Items.OfType<ToolStripMenuItem>().Any(x=>x.Text=="CtD%"),"slot 2 accepted menu lists Spd not CtD");
-          var prefNow=(Convert.ToString(g.Rows[0].Cells[15].Value)??"").Split(',').Select(x=>x.Trim()).Where(x=>x.Length>0).ToList();
+          var prefNow=(Convert.ToString(g.Rows[0].Cells[16].Value)??"").Split(',').Select(x=>x.Trim()).Where(x=>x.Length>0).ToList();
           Check(prefNow.Count>0,"slot 2 preferred still has a main");
           string pick=prefNow[0];
           acc.Items.OfType<ToolStripMenuItem>().First(x=>x.Text==pick).PerformClick();
-          Check((Convert.ToString(g.Rows[0].Cells[16].Value)??"").Split(',').Select(x=>x.Trim()).Contains(pick),"accepted column receives the moved main");
-          Check(!(Convert.ToString(g.Rows[0].Cells[15].Value)??"").Split(',').Select(x=>x.Trim()).Contains(pick),"preferred column loses the moved main");
+          Check((Convert.ToString(g.Rows[0].Cells[17].Value)??"").Split(',').Select(x=>x.Trim()).Contains(pick),"accepted column receives the moved main");
+          Check(!(Convert.ToString(g.Rows[0].Cells[16].Value)??"").Split(',').Select(x=>x.Trim()).Contains(pick),"preferred column loses the moved main");
         }
-        Check(g.Columns.Count==21,"preset grid has accepted main columns");
+        Check(g.Columns.Count==22,"preset grid has accepted main columns");
       }
     }
     using(var form=new MainForm()){
@@ -766,7 +801,7 @@ static class RuneUpdateRegressionTest {
         var created=g.Handle;
         int shareRows=g.Rows.Count;
         string shareFirst=Convert.ToString(g.Rows[0].Cells[1].Value);
-        string shareSlot2=Convert.ToString(g.Rows[0].Cells[15].Value);
+        string shareSlot2=Convert.ToString(g.Rows[0].Cells[16].Value);
         var lines=(string[])typeof(MainForm).GetMethod("BuildPresetShareLines",flags).Invoke(form,new object[]{g,-1,stats});
         Check(lines.Length>=2&&lines[0].StartsWith("RMM-PRESETS"),"export writes share header");
         Check(lines.Any(x=>x.StartsWith("PRESET\t"+shareFirst)),"export includes first preset");
@@ -774,9 +809,9 @@ static class RuneUpdateRegressionTest {
         var one=new[]{"PRESET\tShareOnly\tP1,Non,Non,P1,Non,Non,Non,Non,Non,Non,Non\tViolent\tWill\tSpd\tCtD%\tAtk%\tHP%\t\t\t0.8"};
         Check((bool)typeof(MainForm).GetMethod("ApplyPresetShare",flags).Invoke(form,new object[]{g,-1,stats,one,false}),"single preset file imports");
         Check(g.Rows.Count==1&&Convert.ToString(g.Rows[0].Cells[1].Value)=="ShareOnly","import replaces grid with shared presets");
-        Check(Convert.ToString(g.Rows[0].Cells[15].Value)=="Spd","import keeps preferred slot 2 mains");
+        Check(Convert.ToString(g.Rows[0].Cells[16].Value)=="Spd","import keeps preferred slot 2 mains");
         Check((bool)typeof(MainForm).GetMethod("ApplyPresetShare",flags).Invoke(form,new object[]{g,-1,stats,lines,false}),"roundtrip export imports back");
-        Check(g.Rows.Count==shareRows&&Convert.ToString(g.Rows[0].Cells[1].Value)==shareFirst&&Convert.ToString(g.Rows[0].Cells[15].Value)==shareSlot2,"roundtrip restores original presets");
+        Check(g.Rows.Count==shareRows&&Convert.ToString(g.Rows[0].Cells[1].Value)==shareFirst&&Convert.ToString(g.Rows[0].Cells[16].Value)==shareSlot2,"roundtrip restores original presets");
       }
     }
     using(var form=new MainForm()){
@@ -797,13 +832,13 @@ static class RuneUpdateRegressionTest {
       snapshot[0].Name=first;
       RuneEngine.ReplacePresets(snapshot);
     }
-    using(var form=new MainForm()){var flags=BindingFlags.Instance|BindingFlags.NonPublic;var icons=(Dictionary<string,System.Drawing.Image>)typeof(MainForm).GetField("setIcons",flags).GetValue(form);foreach(var path in System.IO.Directory.GetFiles("outputs/rune_manager_release/Donnees/assets/sets","*.png"))icons[System.IO.Path.GetFileNameWithoutExtension(path)]=System.Drawing.Image.FromFile(path);using(var window=(Form)typeof(MainForm).GetMethod("CreatePresetWindow",flags).Invoke(form,null)){window.CreateControl();using(var bitmap=new System.Drawing.Bitmap(window.Width,window.Height)){window.PerformLayout();foreach(Control child in window.Controls){var handle=child.Handle;child.DrawToBitmap(bitmap,new System.Drawing.Rectangle(child.Left,child.Top,child.Width,child.Height));}bitmap.Save("outputs/presets-update-preview.png");}var g=window.Controls.OfType<DataGridView>().First();var menuMethod=typeof(MainForm).GetMethod("CreatePresetMenu",flags);using(var menu=(ContextMenuStrip)menuMethod.Invoke(form,new object[]{g,0,14})){var swift=menu.Items.OfType<ToolStripMenuItem>().First(x=>x.Text=="Swift");swift.PerformClick();Check(Convert.ToString(g.Rows[0].Cells[14].Value).Split(',').Contains("Swift")&&!Convert.ToString(g.Rows[0].Cells[13].Value).Split(',').Contains("Swift"),"set moves between preferred and acceptable");swift.PerformClick();Check(!Convert.ToString(g.Rows[0].Cells[14].Value).Split(',').Contains("Swift"),"set removed by unchecking");}Check(g.DefaultCellStyle.BackColor==System.Drawing.Color.Black,"black preset background");Check(g.Columns[0] is DataGridViewComboBoxColumn&&g.Rows.Count==RuneEngine.Presets.Count,"preset window rendered with manual factors");}}
+    using(var form=new MainForm()){var flags=BindingFlags.Instance|BindingFlags.NonPublic;var icons=(Dictionary<string,System.Drawing.Image>)typeof(MainForm).GetField("setIcons",flags).GetValue(form);foreach(var path in System.IO.Directory.GetFiles("outputs/rune_manager_release/Donnees/assets/sets","*.png"))icons[System.IO.Path.GetFileNameWithoutExtension(path)]=System.Drawing.Image.FromFile(path);using(var window=(Form)typeof(MainForm).GetMethod("CreatePresetWindow",flags).Invoke(form,null)){window.CreateControl();using(var bitmap=new System.Drawing.Bitmap(window.Width,window.Height)){window.PerformLayout();foreach(Control child in window.Controls){var handle=child.Handle;child.DrawToBitmap(bitmap,new System.Drawing.Rectangle(child.Left,child.Top,child.Width,child.Height));}bitmap.Save("outputs/presets-update-preview.png");}var g=window.Controls.OfType<DataGridView>().First();var menuMethod=typeof(MainForm).GetMethod("CreatePresetMenu",flags);using(var menu=(ContextMenuStrip)menuMethod.Invoke(form,new object[]{g,0,15})){var swift=menu.Items.OfType<ToolStripMenuItem>().First(x=>x.Text=="Swift");swift.PerformClick();Check(Convert.ToString(g.Rows[0].Cells[15].Value).Split(',').Contains("Swift")&&!Convert.ToString(g.Rows[0].Cells[14].Value).Split(',').Contains("Swift"),"set moves between preferred and acceptable");swift.PerformClick();Check(!Convert.ToString(g.Rows[0].Cells[15].Value).Split(',').Contains("Swift"),"set removed by unchecking");}Check(g.DefaultCellStyle.BackColor==System.Drawing.Color.Black,"black preset background");Check(g.Columns[0] is DataGridViewComboBoxColumn&&g.Rows.Count==RuneEngine.Presets.Count,"preset window rendered with manual factors");}}
     using(var form=new MainForm()){
       var flags=BindingFlags.Instance|BindingFlags.NonPublic;
       using(var window=(Form)typeof(MainForm).GetMethod("CreatePresetWindow",flags).Invoke(form,null)){
         var g=window.Controls.OfType<DataGridView>().First();var handle=g.Handle;
-        g.Rows[0].Cells[13].Value="Swift";g.Rows[0].Cells[14].Value="Will";
-        using(var menu=(ContextMenuStrip)typeof(MainForm).GetMethod("CreatePresetMenu",flags).Invoke(form,new object[]{g,0,13})){
+        g.Rows[0].Cells[14].Value="Swift";g.Rows[0].Cells[15].Value="Will";
+        using(var menu=(ContextMenuStrip)typeof(MainForm).GetMethod("CreatePresetMenu",flags).Invoke(form,new object[]{g,0,14})){
           var swift=menu.Items.OfType<ToolStripMenuItem>().First(x=>x.Text=="Swift");var will=menu.Items.OfType<ToolStripMenuItem>().First(x=>x.Text=="Will");
           Check(swift.BackColor.R>swift.BackColor.B&&will.BackColor.B>will.BackColor.R,"current sets red and opposite sets blue");
           Check(!menu.ShowCheckMargin&&menu.Items.OfType<ToolStripMenuItem>().All(x=>!x.Checked),"no blue check squares");

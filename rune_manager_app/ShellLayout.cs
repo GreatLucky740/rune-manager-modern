@@ -5,7 +5,7 @@ using System.Windows.Forms;
 
 namespace RuneManagerModern {
   sealed partial class MainForm {
-    Panel leftNav, navHeader, navFooter, filterBar, currentToolHost, contentHost, centerPanel, rightPanel, navRail;
+    Panel leftNav, navHeader, navFooter, filterBar, currentToolHost, contentHost, centerPanel, rightPanel, hammerDrawer, navRail;
     TableLayoutPanel shellRoot;
     FlowLayoutPanel navFlow;
     Form currentTool;
@@ -15,6 +15,7 @@ namespace RuneManagerModern {
     bool navPinned, navOpen;
     float navArrowT;
     const int NavFullW=252, NavRailW=32;
+    readonly Color NavBg=Color.FromArgb(10,16,26);
     readonly Color NavIdle=Color.FromArgb(14,22,34), NavHover=Color.FromArgb(28,44,64), NavActive=Color.FromArgb(18,56,74);
 
     Button NavItem(string text,Color accent){
@@ -44,7 +45,7 @@ namespace RuneManagerModern {
       return potButton;
     }
     void PaintNavSelection(){
-      Button[] items={importButton,potButton,obtButton,improveButton,reevalButton,refinementButton,presetButton,coefficientButton,autoKeepButton,spdRankButton,skillButton,rtaButton,codesButton,retentionButton};
+      Button[] items={importButton,potButton,obtButton,improveButton,reevalButton,refinementButton,presetButton,coefficientButton,autoKeepButton,autoReevalButton,quotaButton,spdRankButton,moyButton,skillButton,rtaButton,pvpButton,cairosButton,codesButton,retentionButton};
       Button view=ViewModeButton();
       for(int i=0;i<items.Length;i++){
         Button b=items[i];if(b==null)continue;
@@ -110,6 +111,7 @@ namespace RuneManagerModern {
       rightPanel.Width=0;
       rightPanel.Visible=false;
       if(centerPanel!=null&&!centerPanel.IsDisposed)centerPanel.Visible=true;
+      ScheduleFitColumns();
     }
     void ToolFormClosed(object sender,FormClosedEventArgs e){
       var f=sender as Form;
@@ -242,7 +244,37 @@ namespace RuneManagerModern {
       };
     }
     void CompactNavChrome(){ScaleNavToFit();}
-    int NavFlowNeed(int btnH,int btnMV,int secH,int secMV){return 13*(btnH+btnMV)+4*(secH+secMV)+48;}
+    int NavFlowNeed(int btnH,int btnMV,int secH,int secMV,Font btnFont){
+      int need=8;
+      int buttons=0;
+      if(navFlow!=null){
+        foreach(Control c in navFlow.Controls){
+          if(c==null||!c.Visible)continue;
+          Button b=c as Button;
+          if(b!=null){
+            int hgt=btnH;
+            if(btnFont!=null){
+              int maxW=b.Width>40?b.Width-b.Padding.Horizontal-10:NavFullW-48;
+              if(maxW<40)maxW=40;
+              string wrapped=WrapNavText(b.Text,btnFont,maxW);
+              int lines=1;
+              for(int k=0;k<wrapped.Length;k++)if(wrapped[k]=='\n')lines++;
+              if(lines>1){
+                int tall=lines*(NavLineH(btnFont)+2)+6;
+                if(tall>hgt)hgt=tall;
+              }
+            }
+            need+=hgt+btnMV;
+            buttons++;
+            continue;
+          }
+          if(c is Label){need+=secH+secMV;continue;}
+          need+=c.Height+c.Margin.Vertical;
+        }
+      }
+      if(buttons==0)need+=17*(btnH+btnMV)+4*(secH+secMV);
+      return need;
+    }
     int NavTextWidth(Button b){
       if(b==null)return 120;
       return Math.Max(40,b.Width-b.Padding.Left-b.Padding.Right-10);
@@ -294,7 +326,7 @@ namespace RuneManagerModern {
       return Math.Max(minH,lines*(NavLineH(b.Font)+2)+6);
     }
     void FitNavButtonText(){
-      Button[] all={importButton,potButton,obtButton,improveButton,reevalButton,refinementButton,presetButton,coefficientButton,autoKeepButton,spdRankButton,skillButton,rtaButton,codesButton,retentionButton,updateButton};
+      Button[] all={importButton,potButton,obtButton,improveButton,reevalButton,refinementButton,presetButton,coefficientButton,autoKeepButton,autoReevalButton,quotaButton,spdRankButton,moyButton,skillButton,rtaButton,pvpButton,cairosButton,codesButton,retentionButton,updateButton};
       for(int i=0;i<all.Length;i++){
         Button b=all[i];if(b==null||b.IsDisposed)continue;
         b.AutoEllipsis=false;b.UseCompatibleTextRendering=true;
@@ -321,7 +353,9 @@ namespace RuneManagerModern {
         int lh=h>=34?28:(h>=28?22:18);
         int head=NavHeadNeed(h,th);
         int foot=NavFootNeed(h,ic,lh);
-        int flow=NavFlowNeed(h,mv,sh,sm);
+        float fsTry=h>=36?9.5f:(h>=30?8.2f:(h>=26?7.4f:6.6f));
+        int flow;
+        using(var trial=new Font("Segoe UI Semibold",fsTry))flow=NavFlowNeed(h,mv,sh,sm,trial);
         if(head+foot+flow<=total||h==22){
           btnH=h;btnMV=mv;secH=sh;secMV=sm;titleH=th;iconS=ic;langH=lh;gap=h>=34?8:(h>=28?6:4);
           btnFs=h>=36?9.5f:(h>=30?8.2f:(h>=26?7.4f:6.6f));
@@ -345,7 +379,7 @@ namespace RuneManagerModern {
       if(titleLabel!=null){titleLabel.Location=new Point(12,titleY);titleLabel.Size=new Size(228,titleH);AssignFont(titleLabel,scaleTitleFont);}
       if(counters!=null)AssignFont(counters,scaleCountFont);
       int nw=Math.Max(180,NavFullW-20);
-      Button[] flowBtns={potButton,obtButton,improveButton,reevalButton,refinementButton,presetButton,coefficientButton,autoKeepButton,spdRankButton,skillButton,rtaButton,codesButton,retentionButton};
+      Button[] flowBtns={potButton,obtButton,improveButton,reevalButton,refinementButton,presetButton,coefficientButton,autoKeepButton,autoReevalButton,quotaButton,spdRankButton,moyButton,skillButton,rtaButton,pvpButton,cairosButton,codesButton,retentionButton};
       Padding btnPad=new Padding(8,Math.Max(0,btnMV/2),8,Math.Max(0,btnMV/2));
       for(int i=0;i<flowBtns.Length;i++){
         Button b=flowBtns[i];if(b==null)continue;
@@ -374,8 +408,12 @@ namespace RuneManagerModern {
       if(twitchButton!=null)twitchButton.Size=new Size(iconS,iconS);
       if(navFlow!=null){
         navFlow.Padding=new Padding(0,2,0,4);
-        bool overflow=headH+footH+NavFlowNeed(btnH,btnMV,secH,secMV)>total+8;
-        navFlow.AutoScroll=overflow;
+        int used=navFlow.Padding.Vertical;
+        foreach(Control c in navFlow.Controls){
+          if(c==null||!c.Visible)continue;
+          used+=c.Height+c.Margin.Vertical;
+        }
+        navFlow.AutoScroll=used>Math.Max(0,total-headH-footH)+6;
       }
     }
     void PaintNavArrow(Graphics g,int cy,int ox){
@@ -400,7 +438,7 @@ namespace RuneManagerModern {
       if(navRail==null)return;
       Graphics g=e.Graphics;
       g.SmoothingMode=SmoothingMode.AntiAlias;
-      using(var bg=new SolidBrush(Color.FromArgb(10,16,26)))g.FillRectangle(bg,navRail.ClientRectangle);
+      using(var bg=new SolidBrush(NavBg))g.FillRectangle(bg,navRail.ClientRectangle);
       using(var edge=new SolidBrush(Cyan))g.FillRectangle(edge,0,0,3,navRail.Height);
       Font f=scaleSecFont??scaleTinyFont??navRail.Font;
       string label=Loc.T("nav_rail");
@@ -438,6 +476,7 @@ namespace RuneManagerModern {
     void NavPointerEnter(object sender,EventArgs e){ShowNavSoon();}
     void NavPointerLeave(object sender,EventArgs e){if(IsHandleCreated&&!IsDisposed)BeginInvoke((MethodInvoker)HideNavSoon);}
     void WatchNavPointer(object sender,EventArgs e){
+      if(tourLockNav){if(navHideTimer!=null)navHideTimer.Stop();return;}
       if(navPinned||!navOpen){if(navWatchTimer!=null)navWatchTimer.Stop();return;}
       if(NavPointerInside()||(langCombo!=null&&langCombo.DroppedDown)){
         if(navHideTimer!=null)navHideTimer.Stop();
@@ -446,19 +485,20 @@ namespace RuneManagerModern {
       HideNavSoon();
     }
     void ShowNavSoon(){
+      if(tourHideNav)return;
       if(navHideTimer!=null)navHideTimer.Stop();
       if(navPinned||navOpen)return;
       if(navShowTimer!=null){navShowTimer.Stop();navShowTimer.Start();}
     }
     void HideNavSoon(){
-      if(navPinned)return;
+      if(navPinned||tourLockNav)return;
       if(NavPointerInside())return;
       if(langCombo!=null&&langCombo.DroppedDown)return;
       if(navShowTimer!=null)navShowTimer.Stop();
       if(navHideTimer!=null&&!navHideTimer.Enabled)navHideTimer.Start();
     }
     void HideNavNow(){
-      if(navPinned)return;
+      if(navPinned||tourLockNav)return;
       if(NavPointerInside())return;
       if(langCombo!=null&&langCombo.DroppedDown)return;
       navOpen=false;
@@ -481,13 +521,13 @@ namespace RuneManagerModern {
     }
     void ApplyNavChrome(){
       if(shellRoot==null||leftNav==null)return;
-      int colW=navPinned?NavFullW:NavRailW;
+      int colW=tourHideNav||!navPinned?NavRailW:NavFullW;
       if(shellRoot.ColumnStyles.Count>0){
         ColumnStyle st=shellRoot.ColumnStyles[0];
         if(st.SizeType!=SizeType.Absolute||Math.Abs(st.Width-colW)>0.5f)shellRoot.ColumnStyles[0]=new ColumnStyle(SizeType.Absolute,colW);
       }
-      if(navRail!=null)navRail.Visible=!navPinned;
-      bool show=navPinned||navOpen;
+      if(navRail!=null)navRail.Visible=tourHideNav||!navPinned;
+      bool show=!tourHideNav&&(navPinned||navOpen);
       leftNav.Visible=show;
       if(show){
         leftNav.Bounds=new Rectangle(0,0,NavFullW,Math.Max(1,ClientSize.Height));
@@ -502,6 +542,8 @@ namespace RuneManagerModern {
         else navArrowTimer.Stop();
       }
       PaintNavPin();
+      PlaceHammerDrawer();
+      FrontTour();
     }
     void InitNavAutoHide(){
       if(navShowTimer==null){navShowTimer=new Timer();navShowTimer.Interval=220;navShowTimer.Tick+=(s,e)=>{navShowTimer.Stop();navOpen=true;ApplyNavChrome();LayoutToolbar();};}
@@ -529,23 +571,36 @@ namespace RuneManagerModern {
       if(navArrowTimer!=null){navArrowTimer.Stop();navArrowTimer.Dispose();navArrowTimer=null;}
     }
     void BuildShell(){
-      leftNav=new Panel{Location=new Point(0,0),Size=new Size(NavFullW,400),Anchor=AnchorStyles.Left|AnchorStyles.Top|AnchorStyles.Bottom,BackColor=Color.FromArgb(10,16,26),Padding=new Padding(0),Visible=false};
-      navHeader=new Panel{Dock=DockStyle.Top,Height=196,BackColor=Color.FromArgb(10,16,26)};
-      navFooter=new Panel{Dock=DockStyle.Bottom,Height=156,BackColor=Color.FromArgb(10,16,26)};
-      navFlow=new FlowLayoutPanel{Dock=DockStyle.Fill,FlowDirection=FlowDirection.TopDown,WrapContents=false,AutoScroll=true,BackColor=Color.FromArgb(10,16,26),Padding=new Padding(0,4,0,8)};
+      leftNav=new Panel{Location=new Point(0,0),Size=new Size(NavFullW,400),Anchor=AnchorStyles.Left|AnchorStyles.Top|AnchorStyles.Bottom,BackColor=NavBg,Padding=new Padding(0),Visible=false};
+      navHeader=new Panel{Dock=DockStyle.Top,Height=196,BackColor=NavBg};
+      navFooter=new Panel{Dock=DockStyle.Bottom,Height=156,BackColor=NavBg};
+      navFlow=new FlowLayoutPanel{Dock=DockStyle.Fill,FlowDirection=FlowDirection.TopDown,WrapContents=false,AutoScroll=true,BackColor=NavBg,Padding=new Padding(0,4,0,8)};
       leftNav.Controls.Add(navFlow);leftNav.Controls.Add(navHeader);leftNav.Controls.Add(navFooter);
-      navRail=new Panel{Dock=DockStyle.Fill,BackColor=Color.FromArgb(10,16,26),Cursor=Cursors.Hand};
+      navRail=new Panel{Dock=DockStyle.Fill,BackColor=NavBg,Cursor=Cursors.Hand};
       typeof(Control).GetProperty("DoubleBuffered",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).SetValue(navRail,true,null);
       navRail.Paint+=PaintNavRail;
       filterBar=new Panel{Dock=DockStyle.Top,Height=52,BackColor=Panel,Padding=new Padding(12,8,12,8)};
       topBar=filterBar;
       centerPanel=new Panel{Dock=DockStyle.Fill,BackColor=Bg};
+      runeCards=new RuneCardBoard();
+      runeCards.Dock=DockStyle.Fill;
+      runeCards.IconOf=LoadCardIcon;
+      runeCards.FaceOf=LoadCardFace;
+      runeCards.PaintStat=PaintCardStatLine;
+      runeCards.PaintRecommend=PaintCardRecommendation;
+      runeCards.PresetOf=CardPreset;
+      runeCards.RightPicked=ShowCardUpgradeMenu;
+      runeCards.BackColor=Bg;
       centerPanel.Controls.Add(grid);
+      centerPanel.Controls.Add(runeCards);
       centerPanel.Controls.Add(filterBar);
       rightPanel=new Panel{Dock=DockStyle.Right,Width=0,Visible=false,BackColor=Bg};
+      hammerDrawer=new Panel{Visible=false,BackColor=Bg};
+      hammerDrawer.Paint+=(s,e)=>{if(hammerDrawer.Width<2)return;using(var pen=new Pen(Color.FromArgb(40,70,90)))e.Graphics.DrawLine(pen,hammerDrawer.Width-1,0,hammerDrawer.Width-1,hammerDrawer.Height);};
       contentHost=new Panel{Dock=DockStyle.Fill,BackColor=Bg};
       contentHost.Controls.Add(centerPanel);
       contentHost.Controls.Add(rightPanel);
+      contentHost.Resize+=(s,e)=>PlaceHammerDrawer();
       shellRoot=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=2,BackColor=Bg,Padding=new Padding(0)};
       shellRoot.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,NavRailW));
       shellRoot.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
@@ -556,6 +611,7 @@ namespace RuneManagerModern {
       status.Dock=DockStyle.Fill;status.TextAlign=ContentAlignment.MiddleLeft;status.Padding=new Padding(10,0,8,0);
       shellRoot.Controls.Add(status,1,1);
       Controls.Add(shellRoot);
+      Controls.Add(hammerDrawer);
       Controls.Add(leftNav);
     }
   }

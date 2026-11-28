@@ -88,8 +88,32 @@ namespace RuneManagerModern {
       return result;
     }
 
+    public static List<int> SupportMasterIds(string json){
+      var ids=new List<int>();
+      if(string.IsNullOrEmpty(json)||!File.Exists(json)) return ids;
+      try{
+        var root=D(Js.DeserializeObject(Read(json)));
+        var selected=A(G(root,"rtpvp_selected_npc_list"));
+        var source=selected.Length>0?selected:A(G(root,"rtpvp_season_npc_list"));
+        foreach(var x in source){ var d=D(x); int m=I(G(d,"unit_master_id")); if(m>0&&!ids.Contains(m)) ids.Add(m); }
+      }catch{}
+      return ids;
+    }
+    public static List<int> SeasonSupportIds(string json){
+      var ids=new List<int>();
+      if(string.IsNullOrEmpty(json)||!File.Exists(json)) return ids;
+      try{
+        var root=D(Js.DeserializeObject(Read(json)));
+        var source=A(G(root,"rtpvp_season_npc_list"));
+        if(source.Length==0) source=A(G(root,"rtpvp_selected_npc_list"));
+        foreach(var x in source){ var d=D(x); int m=I(G(d,"unit_master_id")); if(m>0&&!ids.Contains(m)) ids.Add(m); }
+      }catch{}
+      return ids;
+    }
+
     public static HashSet<int> PickableIds(string json,string catalog,List<RtaMonster> meta,int poolSize){
       var ids=new HashSet<int>(OwnedPool(json,catalog,meta,poolSize).Select(x=>x.Id));
+      foreach(int supportId in SupportMasterIds(json)) ids.Add(supportId);
       if(ids.Count==0||string.IsNullOrEmpty(catalog)||!File.Exists(catalog)) return ids;
       try{
         var groups=new Dictionary<int,int>(); var elements=new Dictionary<int,string>();

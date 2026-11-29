@@ -700,7 +700,7 @@ var stock=id>0?Stocks.FirstOrDefault(x=>x.Id==id):null;if(stock==null&&id==0)sto
           if(CanRefine(r)){double rs=CachedRefinementScore(entries[i],r,p)+bonus;if(rs>refinementBest){refinementBest=rs;refinementPreset=p;}}
         }
         CalculateReevalPriority(r,counts,avg,setSlot,setTotal);if(bestVal[i]<=0){SetNoPreset(r);return;}
-        int named=PreferCoveredName(r,rawScores,bp);
+        int named=PreferKeepingGem(r,rawScores,PreferCoveredName(r,rawScores,bp));
         var chosen=projected[i,named];
         r.Recommendation=Recommend(chosen,Presets[named]);
         // Le tooltip (ExplainPotential) lit InventoryBonus du BestBuild affiche. Le palier
@@ -1135,6 +1135,23 @@ var stock=id>0?Stocks.FirstOrDefault(x=>x.Id==id):null;if(stock==null&&id==0)sto
         }
       }
       return strict;
+    }
+    // Egalite de potentiel entre presets (ex. Support qui veut Acc et PvP def qui veut Res,
+    // tous deux au meme score car le potentiel compte deja la meilleure gemme possible) :
+    // on garde le preset qui valorise la stat DEJA gemmee. Sinon le choix tombait sur
+    // l'autre preset, qui conseillait de changer la gemme ; une fois changee, l'egalite
+    // basculait et l'appli conseillait de remettre l'ancienne (aller-retour sans fin).
+    static int PreferKeepingGem(RuneRow r,double[] scores,int named){
+      if(r==null||scores==null||named<0||named>=scores.Length||named>=Presets.Count)return named;
+      var gem=r.Subs.FirstOrDefault(x=>x.Gemmed);
+      if(gem==null||Weight(Presets[named],gem.Stat,r.Set)>0)return named;
+      int best=named;double bestW=0;
+      for(int p=0;p<scores.Length&&p<Presets.Count;p++){
+        if(p==named||Math.Abs(scores[p]-scores[named])>0.0005)continue;
+        double w=Weight(Presets[p],gem.Stat,r.Set);
+        if(w>bestW+0.0000001){bestW=w;best=p;}
+      }
+      return best;
     }
     static int PreferCoveredName(RuneRow r,double[] scores,int bp){
       if(r==null||scores==null||Presets==null||bp<0||bp>=Presets.Count||CanStillRollNewStat(r))return bp;

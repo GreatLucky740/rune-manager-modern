@@ -20,6 +20,7 @@ try {
   $src+='rune_manager_app\Perf.cs'
   $src+='rune_manager_app\RuneEngineCache.cs'
   $src+='rune_manager_app\TeamCard.cs'
+  $src+='rune_manager_app\NavStyle.cs'
   $refs+=Get-ChildItem 'rune_manager_app\assets\runes\detailed-v1' -Filter 'glyph-*.png'|ForEach-Object {'/resource:'+$_.FullName+',RuneArt.'+$_.Name}
   $flavor=if($Stable){@('/define:WORLD_BOSS_STABLE','/out:outputs\Rune_Manager_Principal_Update.exe')}else{@('/out:outputs\Rune_Manager_Modern_Core_Test.exe')}
   # Icone embarquee dans l'exe (barre des taches / raccourci / explorateur avant meme

@@ -37,6 +37,19 @@ namespace RuneManagerModern {
       base.OnPaint(e);
       e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
       if(UseNewTag){
+        // Pastille arrondie avec le nombre (ex. "12", "99+") a la place de l'image "NEW".
+        int pillN;string pillT=(Text??"").Replace(" ","").Replace(" ","").Replace(",","");
+        if(int.TryParse(pillT,NumberStyles.Integer,CultureInfo.InvariantCulture,out pillN)&&pillN>0){
+          string label=pillN>99?"99+":pillN.ToString(CultureInfo.InvariantCulture);
+          using(var pf=new Font("Segoe UI",8.5f,FontStyle.Bold)){
+            Size ts=TextRenderer.MeasureText(label,pf,new Size(200,40),TextFormatFlags.NoPadding);
+            int ph=Math.Min(Height-2,20),pw=Math.Min(Width-2,Math.Max(ph,ts.Width+12));
+            var pr=new Rectangle(Width-pw-1,(Height-ph)/2,pw,ph);
+            using(var path=Rounded(pr,ph/2))using(var fill=new SolidBrush(Color.FromArgb(218,70,62)))e.Graphics.FillPath(fill,path);
+            TextRenderer.DrawText(e.Graphics,label,pf,pr,Color.White,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPadding);
+          }
+          return;
+        }
         if(NewIcon==null)return;
         e.Graphics.InterpolationMode=InterpolationMode.HighQualityBicubic;
         e.Graphics.PixelOffsetMode=PixelOffsetMode.HighQuality;
@@ -161,8 +174,8 @@ namespace RuneManagerModern {
     // affiche un compte > 0, revient a l'orange normal sinon. NormalActionBorder =
     // meme orange que les autres boutons "outils/fonction".
     readonly Color RedAlertBorder=Color.FromArgb(218,70,62), NormalActionBorder=Color.FromArgb(255,170,40);
-const int AppBuild=71;
-const string AppVersion="1.40";
+const int AppBuild=72;
+const string AppVersion="1.41";
     void SetActionBorder(Button b,bool active){SetActionBorder(b,null,active);}
     // Le cadre du badge suit la meme couleur que le contour du bouton ou il se trouve
     // (rouge si action a faire, orange sinon) au lieu d'une couleur fixe independante.
@@ -177,6 +190,7 @@ const string AppVersion="1.40";
       SetActionBorder(b,badge,on);
       if(on&&badge!=null)badge.BringToFront();
       if(!toolbarLayoutBusy){PlaceNavBadges();PaintNavSelection();}
+      if(navRail!=null)navRail.Invalidate();
     }
     readonly DataGridView grid=new BufferedGrid(); readonly Label status=new Label(), counters=new Label(); readonly IconBadge reappNormalBadge=new IconBadge(),reappAncientBadge=new IconBadge(),refinementBadge=new IconBadge(); readonly CountBadge improveBadge=new CountBadge(),skillBadge=new CountBadge(),worldBossBadge=new CountBadge(),spdRankBadge=new CountBadge(),updateBadge=new CountBadge(),codesBadge=new CountBadge(); readonly TextBox search=new TextBox(); readonly Label searchHint=new Label(); readonly ComboBox set=new ComboBox(),slot=new ComboBox(),action=new ComboBox(),build=new ComboBox(),runeType=new ComboBox();
     readonly Dictionary<string,Image> setIcons=new Dictionary<string,Image>(StringComparer.OrdinalIgnoreCase); readonly Dictionary<string,Image> runeIcons=new Dictionary<string,Image>(StringComparer.OrdinalIgnoreCase); readonly Image[] slotLayers=new Image[7]; readonly Dictionary<int,Image> worldBossMonsterIcons=new Dictionary<int,Image>(),monsterPortraits=new Dictionary<int,Image>(); readonly Dictionary<int,string> portraitPathById=new Dictionary<int,string>(); readonly Dictionary<string,string[]> portraitFilesByPrefix=new Dictionary<string,string[]>(); readonly Dictionary<long,double> upgradeCaps=new Dictionary<long,double>(),craftPotentials=new Dictionary<long,double>();

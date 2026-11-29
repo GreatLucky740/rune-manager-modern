@@ -21,7 +21,7 @@ namespace RuneManagerModern {
     Button NavItem(string text,Color accent){
       var b=new Button{Text=text,AutoSize=false,Size=new Size(228,40),Margin=new Padding(8,2,8,2),FlatStyle=FlatStyle.Flat,BackColor=NavIdle,ForeColor=Color.FromArgb(205,216,228),Font=new Font("Segoe UI Semibold",9.5f),Cursor=Cursors.Hand,TextAlign=ContentAlignment.MiddleLeft,Padding=new Padding(12,0,12,0),UseMnemonic=false,AutoEllipsis=false,UseCompatibleTextRendering=true};
       b.FlatAppearance.BorderSize=0;b.FlatAppearance.BorderColor=accent;b.FlatAppearance.MouseOverBackColor=NavHover;b.FlatAppearance.MouseDownBackColor=NavActive;
-      b.Paint+=PaintNavItem;
+      b.Paint+=PaintNavItem;b.MouseEnter+=(s2,e2)=>b.Invalidate();b.MouseLeave+=(s2,e2)=>b.Invalidate();b.MouseDown+=(s2,e2)=>b.Invalidate();b.MouseUp+=(s2,e2)=>b.Invalidate();
       return b;
     }
     Label NavSection(string key){
@@ -29,12 +29,7 @@ namespace RuneManagerModern {
     }
     void PaintNavItem(object sender,PaintEventArgs e){
       var b=sender as Button;if(b==null)return;
-      Color accent=b.FlatAppearance.BorderColor;
-      if(accent.IsEmpty||accent.A==0)return;
-      bool selected=b==currentToolButton||b==ViewModeButton();
-      if(!selected&&accent.ToArgb()==NavIdle.ToArgb())return;
-      int pad=Math.Max(2,b.Height/8);
-      using(var brush=new SolidBrush(selected?Cyan:accent))e.Graphics.FillRectangle(brush,0,pad,3,Math.Max(4,b.Height-pad*2));
+      PaintModernNavItem(b,e);
     }
     Button ViewModeButton(){
       if(viewMode=="obtained")return obtButton;
@@ -434,24 +429,23 @@ namespace RuneManagerModern {
       if(navArrowT>(float)(Math.PI*2))navArrowT-=(float)(Math.PI*2);
       navRail.Invalidate();
     }
+    // Bande de gauche (menu replie) : sobre. Icone "hamburger" en haut, petite poignee au
+    // milieu, fin separateur a droite. Au survol elle s'eclaire, et le menu s'ouvre comme avant.
+    bool navRailHot;
     void PaintNavRail(object sender,PaintEventArgs e){
       if(navRail==null)return;
       Graphics g=e.Graphics;
       g.SmoothingMode=SmoothingMode.AntiAlias;
-      using(var bg=new SolidBrush(NavBg))g.FillRectangle(bg,navRail.ClientRectangle);
-      using(var edge=new SolidBrush(Cyan))g.FillRectangle(edge,0,0,3,navRail.Height);
-      Font f=scaleSecFont??scaleTinyFont??navRail.Font;
-      string label=Loc.T("nav_rail");
-      if(string.IsNullOrEmpty(label))label="MENU";
-      TextFormatFlags flags=TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix;
-      int ox=(int)Math.Round(3.0+3.0*Math.Sin(navArrowT));
-      PaintNavArrow(g,22,ox);
-      PaintNavArrow(g,navRail.Height-22,ox);
-      int line=Math.Max(12,NavLineH(f)+2);
-      int block=label.Length*line;
-      int y=Math.Max(44,(navRail.Height-block)/2);
-      for(int i=0;i<label.Length;i++)
-        TextRenderer.DrawText(g,label.Substring(i,1),f,new Rectangle(0,y+i*line,navRail.Width,line),Cyan,flags);
+      int w=navRail.ClientSize.Width,h=navRail.ClientSize.Height;
+      using(var bg=new SolidBrush(navRailHot?NavHover:NavBg))g.FillRectangle(bg,navRail.ClientRectangle);
+      using(var sep=new Pen(Color.FromArgb(30,42,58)))g.DrawLine(sep,w-1,0,w-1,h);
+      Color ink=navRailHot?Cyan:Color.FromArgb(120,140,155);
+      int cx=w/2,top=22,lw=14;
+      using(var p=new Pen(ink,2f)){p.StartCap=LineCap.Round;p.EndCap=LineCap.Round;
+        for(int k=0;k<3;k++){int y=top+k*5;g.DrawLine(p,cx-lw/2,y,cx+lw/2,y);}}
+      int gy=h/2;
+      using(var b=new SolidBrush(navRailHot?Cyan:Color.FromArgb(60,70,85)))
+        for(int k=-1;k<=1;k++)g.FillEllipse(b,cx-2,gy+k*8-2,4,4);
     }
     bool NavPointerInside(){
       Point screen=Cursor.Position;
@@ -538,8 +532,7 @@ namespace RuneManagerModern {
         else navWatchTimer.Stop();
       }
       if(navArrowTimer!=null){
-        if(!navPinned&&!navOpen)navArrowTimer.Start();
-        else navArrowTimer.Stop();
+        navArrowTimer.Stop();
       }
       PaintNavPin();
       PlaceHammerDrawer();
@@ -552,6 +545,7 @@ namespace RuneManagerModern {
       if(navArrowTimer==null){navArrowTimer=new Timer();navArrowTimer.Interval=90;navArrowTimer.Tick+=TickNavArrow;}
       HookNavPointer(leftNav);
       HookNavPointer(navRail);
+      if(navRail!=null){navRail.MouseEnter+=(s2,e2)=>{navRailHot=true;navRail.Invalidate();};navRail.MouseLeave+=(s2,e2)=>{navRailHot=false;navRail.Invalidate();};}
       if(navRail!=null){
         navRail.Click+=(s,e)=>{navOpen=true;ApplyNavChrome();LayoutToolbar();};
         if(navRailTip!=null)navRailTip.SetToolTip(navRail,Loc.T("nav_hover"));

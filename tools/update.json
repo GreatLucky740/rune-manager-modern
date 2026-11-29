@@ -1,13 +1,19 @@
 {
-    "build":  71,
-    "version":  "1.40",
+    "build":  72,
+    "version":  "1.41",
     "url":  "https://github.com/GreatLucky740/rune-manager-modern/releases/latest/download/Rune_Manager_Update.exe",
     "notes_fr":  [
-                     "POSITION DES RUNES : Nouvelle colonne au début de la liste qui affiche la ligne et la colonne de chaque rune, comme dans l'inventaire du jeu.",
-                     "PERFORMANCES : Optimisation générale de l'application. Démarrage environ 2 fois plus rapide, mises à jour en temps réel quasi instantanées après une action en jeu, fenêtres Arena/Siège et Cairos beaucoup plus rapides, avec toutes les lignes affichées d'un coup."
+                     "MENU : Nouveau style des boutons du menu, en cartes arrondies plus modernes, avec un survol plus visible.",
+                     "BOUTON ACTIF : Le tri ou l'outil sélectionné est surligné, avec un petit indicateur cyan lumineux à gauche.",
+                     "COMPTEURS : Les badges des boutons (Amélioration, Skill-up, Classement SPD, Codes, Mise à jour) affichent maintenant le nombre dans une pastille rouge (ex. 12, 99+) au lieu de l'étiquette « NEW ».",
+                     "BARRE DE GAUCHE : Bande du menu replié redessinée, plus discrète, qui s'éclaire au survol. Le menu s'ouvre toujours au survol.",
+                     "GEMME : Quand deux presets sont à égalité, l'appli garde celui qui utilise la stat déjà gemmée. Plus d'aller-retour entre deux gemmes (ex. Res% → Acc% → Res%)."
                  ],
     "notes_en":  [
-                     "RUNE POSITION : New first column in the list showing the row and column of each rune, like in the game inventory.",
-                     "PERFORMANCE : General app optimization. About 2x faster startup, near-instant real-time updates after an in-game action, much faster Arena/Siege and Cairos windows, with all rows shown at once."
+                     "MENU : New style for the menu buttons, as more modern rounded cards, with a more visible hover.",
+                     "ACTIVE BUTTON : The selected sort or tool is highlighted, with a small glowing cyan indicator on the left.",
+                     "COUNTERS : Button badges (Upgrade, Skill-up, SPD ranking, Codes, Update) now show the number in a red pill (e.g. 12, 99+) instead of the \"NEW\" tag.",
+                     "LEFT BAR : Redesigned collapsed menu bar, more discreet, lighting up on hover. The menu still opens on hover.",
+                     "GEM : When two presets are tied, the app keeps the one using the already gemmed stat. No more back-and-forth between two gems (e.g. Res% → Acc% → Res%)."
                  ]
 }

@@ -180,7 +180,7 @@ public sealed class SkillUpGroup { public SkillUpMonster Target; public List<Ski
     }
     static readonly Dictionary<long,Dictionary<string,object>> LiveSummonedUnits=new Dictionary<long,Dictionary<string,object>>();
     static readonly Dictionary<long,int> LiveStorageQuantities=new Dictionary<long,int>();
-    public static void ResetLiveSkillUnits(){LiveSummonedUnits.Clear();LiveStorageQuantities.Clear();}
+    public static void ResetLiveSkillUnits(){LiveSummonedUnits.Clear();LiveStorageQuantities.Clear();LiveInventoryUnits.Clear();}
     public static int LimiteRunesConservees=1500; public const double SeuilQualiteMinimum=8.8;
     public static bool SeuilVenteFixe=false;
     public static bool SeuilAuto=false;
@@ -523,7 +523,7 @@ public sealed class SkillUpGroup { public SkillUpMonster Target; public List<Ski
       }
       var updates=new List<string>();if(craftStockUpdates>0)updates.Add(Loc.T("live_stock"));if(reappUpdates>0)updates.Add(Loc.T("live_reapp"));if(refinementUpdates>0)updates.Add(Loc.T("live_refine"));return string.Join(" • ",updates.ToArray());
     }
-    static int UpdateLiveSkillState(Dictionary<string,object> root){int changed=0;var target=D(G(root,"target_unit"));if(target!=null){long id=L(G(target,"unit_id"));if(id>0){LiveSummonedUnits[id]=target;changed++;}}foreach(var x in A(G(root,"remove_unit_id_list"))){long id=L(x);if(id>0&&LiveSummonedUnits.Remove(id))changed++;}foreach(var x in A(G(root,"unit_storage_list"))){var s=D(x);if(s==null)continue;int mid=I(G(s,"unit_master_id")),cls=I(G(s,"class"));if(mid<=0)continue;long key=((long)mid<<8)+(cls&255);int amount=Math.Max(0,I(G(s,"quantity")));int old;if(!LiveStorageQuantities.TryGetValue(key,out old)||old!=amount){LiveStorageQuantities[key]=amount;changed++;}}return changed;}
+    static int UpdateLiveSkillState(Dictionary<string,object> root){int changed=UpdateLiveInventoryUnits(root);var target=D(G(root,"target_unit"));if(target!=null){long id=L(G(target,"unit_id"));if(id>0){LiveSummonedUnits[id]=target;changed++;}}foreach(var x in A(G(root,"remove_unit_id_list"))){long id=L(x);if(id>0&&LiveSummonedUnits.Remove(id))changed++;}foreach(var x in A(G(root,"unit_storage_list"))){var s=D(x);if(s==null)continue;int mid=I(G(s,"unit_master_id")),cls=I(G(s,"class"));if(mid<=0)continue;long key=((long)mid<<8)+(cls&255);int amount=Math.Max(0,I(G(s,"quantity")));int old;if(!LiveStorageQuantities.TryGetValue(key,out old)||old!=amount){LiveStorageQuantities[key]=amount;changed++;}}return changed;}
     // "battleScoutResult" EXACTEMENT (arene interserveur/scout) genere jusqu'a 180+ objets rune
     // complets (rune_id/stats reels, wizard_id correct) en simple APERCU/catalogue de
     // recompense possible — confirme sur export reel de Jeremy : AUCUN de ces rune_id n'existe

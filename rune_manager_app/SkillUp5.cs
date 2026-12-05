@@ -20,9 +20,19 @@ namespace RuneManagerModern {
     // Angelmon, Rainbowmon et Devilmon sont ranges dans le stockage de materiaux du jeu,
     // exporte dans inventory_info : item_master_type 61, item_master_id = monstre*10000 +
     // classe*100 + niveau (ex. Devilmon 1 etoile niveau 1 = 151050101).
+    // En direct : quand on utilise des Devilmon (SacrificeUnit_V4), la reponse du jeu donne le
+    // nouveau stock dans inventory_item_list (ex. item_quantity 0). L'export JSON, lui, n'est
+    // pas reecrit : ces quantites live remplacent donc celles du JSON jusqu'au prochain import.
+    static readonly Dictionary<long,int> LiveInventoryUnits=new Dictionary<long,int>();
+    static int UpdateLiveInventoryUnits(Dictionary<string,object> root){
+      int changed=0;
+      foreach(var x in A(G(root,"inventory_item_list"))){var d=D(x);if(d==null||I(G(d,"item_master_type"))!=61)continue;long id=L(G(d,"item_master_id"));if(id<=0)continue;int q=Math.Max(0,I(G(d,"item_quantity")));int old;if(!LiveInventoryUnits.TryGetValue(id,out old)||old!=q){LiveInventoryUnits[id]=q;changed++;}}
+      return changed;
+    }
     static int InventoryUnitCount(Dictionary<string,object> root,int masterId){
-      int n=0;
-      foreach(var x in A(G(root,"inventory_info"))){var d=D(x);if(d==null||I(G(d,"item_master_type"))!=61)continue;long id=L(G(d,"item_master_id"));if(id/10000==masterId)n+=Math.Max(0,I(G(d,"item_quantity")));}
+      int n=0;var seen=new HashSet<long>();
+      foreach(var x in A(G(root,"inventory_info"))){var d=D(x);if(d==null||I(G(d,"item_master_type"))!=61)continue;long id=L(G(d,"item_master_id"));if(id/10000!=masterId)continue;seen.Add(id);int live;n+=LiveInventoryUnits.TryGetValue(id,out live)?live:Math.Max(0,I(G(d,"item_quantity")));}
+      foreach(var kv in LiveInventoryUnits)if(kv.Key/10000==masterId&&!seen.Contains(kv.Key))n+=kv.Value;
       return n;
     }
     public static bool IsDevilmon(SkillUpMonster m){return m!=null&&string.Equals((m.Name??"").Trim(),"Devilmon",StringComparison.OrdinalIgnoreCase);}

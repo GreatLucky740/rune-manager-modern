@@ -174,8 +174,8 @@ namespace RuneManagerModern {
     // affiche un compte > 0, revient a l'orange normal sinon. NormalActionBorder =
     // meme orange que les autres boutons "outils/fonction".
     readonly Color RedAlertBorder=Color.FromArgb(218,70,62), NormalActionBorder=Color.FromArgb(255,170,40);
-const int AppBuild=72;
-const string AppVersion="1.41";
+const int AppBuild=73;
+const string AppVersion="1.42";
     void SetActionBorder(Button b,bool active){SetActionBorder(b,null,active);}
     // Le cadre du badge suit la meme couleur que le contour du bouton ou il se trouve
     // (rouge si action a faire, orange sinon) au lieu d'une couleur fixe independante.
@@ -295,7 +295,7 @@ const string AppVersion="1.41";
       rulesButton=NavItem(Loc.T("rules"),OutilsColor);rulesButton.Click+=(s,e)=>ShowScoreRules();
       navAppLbl=NavSection("nav_app");navFlow.Controls.Add(navAppLbl);
       worldBossButton=NavItem("WORLD BOSS MAX",FonctionColor);worldBossButton.Click+=(s,e)=>ShowWorldBoss();ConfigureCountBadge(worldBossBadge,7,1,NormalActionBorder);worldBossBadge.Text="0";worldBossBadge.Visible=false;worldBossBadge.Click+=(s,e)=>ShowWorldBoss();worldBossButton.Controls.Add(worldBossBadge);worldBossBadge.BringToFront();
-      skillButton=NavItem(Loc.T("skillup"),FonctionColor);skillButton.Click+=(s,e)=>ShowSkillUps();navFlow.Controls.Add(skillButton);ConfigureCountBadge(skillBadge,5,6,NormalActionBorder);skillBadge.Click+=(s,e)=>skillButton.PerformClick();skillButton.Controls.Add(skillBadge);skillBadge.BringToFront();
+      skillButton=NavItem(Loc.T("skillup"),FonctionColor);skillButton.Click+=(s,e)=>ShowSkillUps();navFlow.Controls.Add(skillButton);ConfigureCountBadge(skillBadge,5,6,NormalActionBorder);skillBadge.Click+=(s,e)=>skillButton.PerformClick();skillButton.Controls.Add(skillBadge);skillBadge.BringToFront();BuildSkill5Button(FonctionColor);
       rtaButton=NavItem(Loc.T("rta"),FonctionColor);rtaButton.Click+=(s,e)=>ShowRtaAdvisor();navFlow.Controls.Add(rtaButton);
       pvpButton=NavItem(Loc.T("pvp"),FonctionColor);pvpButton.Click+=(s,e)=>ShowPvpTeams();navFlow.Controls.Add(pvpButton);
       cairosButton=NavItem(Loc.T("cairos"),FonctionColor);cairosButton.Click+=(s,e)=>ShowCairosTeams();navFlow.Controls.Add(cairosButton);
@@ -501,6 +501,7 @@ const string AppVersion="1.41";
       if(quotaButton!=null)quotaButton.Text=Loc.T("quota");
       if(rulesButton!=null)rulesButton.Text=Loc.T("rules");
       if(skillButton!=null)skillButton.Text=Loc.T("skillup");
+      if(skill5Button!=null)skill5Button.Text=Loc.T("skillup5");
       if(codesButton!=null)codesButton.Text=Loc.T("codes");
       if(spdRankButton!=null)spdRankButton.Text=Loc.T("spd_rank");
       RefreshRtaSavedStatus(currentFile);
@@ -1071,26 +1072,29 @@ const string AppVersion="1.41";
     void RefreshCurrentView(bool inventoryChanged=false){long topId=0;int top=grid.FirstDisplayedScrollingRowIndex;if(top>=0&&top<grid.Rows.Count){var visible=grid.Rows[top].DataBoundItem as RuneRow;if(visible!=null)topId=visible.Id;}if(viewMode=="obtained")SortObtained();else if(viewMode=="reeval")SortReeval();else RefreshGrid();RestoreGridPosition(inventoryChanged?0:topId,inventoryChanged?0:top);RefreshRetentionButton();QueueWorldBossRealtimeCalculation();}
     void RestoreGridPosition(long topId,int fallback){if(grid.Rows.Count==0)return;int target=-1;if(topId>0)for(int i=0;i<grid.Rows.Count;i++){var r=grid.Rows[i].DataBoundItem as RuneRow;if(r!=null&&r.Id==topId){target=i;break;}}if(target<0)target=Math.Min(Math.Max(0,fallback),grid.Rows.Count-1);try{grid.FirstDisplayedScrollingRowIndex=target;}catch{}}
     void RefreshRetentionButton(){if(retentionButton==null)return;string baseText=RuneEngine.SeuilAuto?Loc.T("seuil_auto"):(RuneEngine.SeuilParSet?(RuneEngine.SeuilVenteFixe?Loc.T("seuil_set_fix"):Loc.T("seuil_set_dyn")):(RuneEngine.SeuilVenteFixe?Loc.T("seuil_fixe",RuneEngine.SeuilApres12.ToString("0.000")):Loc.T("seuil_dyn",RuneEngine.LimiteRunesConservees.ToString("N0"),RuneEngine.SeuilApres12.ToString("0.000"))));retentionButton.Text=baseText+(RuneEngine.ManaSaverMode?Loc.T("eco_mana"):"");if(!toolbarLayoutBusy)LayoutToolbar();}
+    // Alerte "rune vendue par erreur" : affiche la ou les runes a racheter avec le meme
+    // visuel que la vue Cartes (icone, monstre equipe, principale, stats, potentiel...).
     void ShowMistakenSale(List<RuneRow> rows){
-      if(rows==null||rows.Count==0)return;
-      var sb=new StringBuilder();
-      for(int i=0;i<rows.Count;i++){
-        var r=rows[i];if(r==null)continue;
-        if(sb.Length>0)sb.AppendLine().AppendLine();
-        sb.AppendLine(r.Action);
-        sb.AppendLine(r.Rune);
-        if(!string.IsNullOrEmpty(r.MainDisplay))sb.AppendLine(r.MainDisplay);
-        if(r.Subs!=null&&r.Subs.Count>0)sb.AppendLine(string.Join("  •  ",r.Subs.Select(s=>s.Display).ToArray()));
-        sb.Append("Potential  ").Append(r.Potential.ToString("0.000"));
-      }
+      if(rows==null)return;
+      rows=rows.Where(r=>r!=null).ToList();
+      if(rows.Count==0)return;
+      const int cardW=268,cardH=276,gap=8,pad=8;
+      int cols=Math.Min(3,rows.Count),lines=(rows.Count+cols-1)/cols;
+      int maxLines=Math.Max(1,Math.Min(lines,(Screen.PrimaryScreen.WorkingArea.Height-200)/(cardH+gap)));
+      bool scroll=lines>maxLines;
+      int boardW=pad*2+cols*cardW+(cols-1)*gap+(scroll?SystemInformation.VerticalScrollBarWidth:0);
+      int boardH=pad*2+maxLines*cardH+(maxLines-1)*gap;
       string head=rows.Count==1?Loc.T("sold_mistake_one",rows[0].Action):Loc.T("sold_mistake_many",rows.Count);
-      int h=Math.Min(640,210+rows.Count*78);
-      var f=new Form{Text=Loc.T("sold_mistake_title"),Size=new Size(520,h),StartPosition=FormStartPosition.Manual,TopMost=true,BackColor=Color.FromArgb(7,18,30),ForeColor=Color.White,FormBorderStyle=FormBorderStyle.FixedToolWindow,ShowInTaskbar=false};
-      var area=Screen.PrimaryScreen.WorkingArea;f.Location=new Point(area.Right-f.Width-20,area.Top+20);
+      var f=new Form{Text=Loc.T("sold_mistake_title"),StartPosition=FormStartPosition.Manual,TopMost=true,BackColor=Color.FromArgb(7,18,30),ForeColor=Color.White,FormBorderStyle=FormBorderStyle.FixedToolWindow,ShowInTaskbar=false};
+      f.ClientSize=new Size(Math.Max(420,boardW),52+boardH+50);
+      var area=Screen.PrimaryScreen.WorkingArea;f.Location=new Point(Math.Max(area.Left,area.Right-f.Width-20),area.Top+20);
       var title=new Label{Text=head,ForeColor=Color.FromArgb(255,120,110),Font=new Font("Segoe UI",14,FontStyle.Bold),AutoSize=false,TextAlign=ContentAlignment.MiddleCenter,Dock=DockStyle.Top,Height=52};
-      var body=new TextBox{Text=sb.ToString(),Multiline=true,ReadOnly=true,BorderStyle=BorderStyle.None,BackColor=Color.FromArgb(13,30,45),ForeColor=Color.White,Font=new Font("Segoe UI",11),Location=new Point(16,60),Size=new Size(472,h-140),ScrollBars=ScrollBars.Vertical};
-      var close=new Button{Text=Loc.T("close"),Location=new Point(372,h-68),Size=new Size(120,30),BackColor=Color.FromArgb(180,45,65),ForeColor=Color.White,FlatStyle=FlatStyle.Flat};
-      close.Click+=(s,e)=>f.Close();f.Controls.Add(body);f.Controls.Add(close);f.Controls.Add(title);f.Show(this);
+      var cards=new RuneCardBoard{Location=new Point((f.ClientSize.Width-boardW)/2,52),Size=new Size(boardW,boardH),BackColor=Color.FromArgb(7,18,30),IconOf=LoadCardIcon,FaceOf=LoadCardFace,PaintStat=PaintCardStatLine,PaintRecommend=PaintCardRecommendation,PresetOf=CardPreset};
+      var close=new Button{Text=Loc.T("close"),Size=new Size(120,30),Location=new Point(f.ClientSize.Width-136,f.ClientSize.Height-42),BackColor=Color.FromArgb(180,45,65),ForeColor=Color.White,FlatStyle=FlatStyle.Flat};
+      close.Click+=(s,e)=>f.Close();
+      f.Controls.Add(cards);f.Controls.Add(close);f.Controls.Add(title);
+      cards.SetRows(rows);
+      f.Show(this);
     }
     void ShowRetentionSettings(){
       if(ToggleOffTool(retentionButton))return;
@@ -1587,8 +1591,8 @@ const string AppVersion="1.41";
     bool LoadFile(string f){return LoadFile(f,false);}
     bool LoadFile(string f,bool restoreLive){try{UseWaitCursor=true;status.Text=Loc.T("status_importing");Application.DoEvents();var sw=Stopwatch.StartNew();var perfLoad=Perf.T("LoadFile total");hiddenUpgradeIds.Clear();RuneEngine.ResetLiveSkillUnits();using(Perf.T("LoadFile: RuneEngine.Import"))all=RuneEngine.Import(f,all);using(Perf.T("LoadFile: LoadSavedStock"))LoadSavedStock(f);using(Perf.T("LoadFile: LoadLiveChanges"))LoadLiveChanges(f,restoreLive);if(!restoreLive)SaveLiveChanges(true);using(Perf.T("LoadFile: Calculate (2e)"))RuneEngine.Calculate(all);if(restoreLive)LoadUpgradeCaps(f);else{upgradeCaps.Clear();craftPotentials.Clear();}using(Perf.T("LoadFile: ApplyRetentionRules"))RuneEngine.ApplyRetentionRules(all);currentFile=f;using(Perf.T("LoadFile: RememberJson"))RememberJson(f);try{var fi=new FileInfo(f);lastAutoImport=fi.LastWriteTimeUtc;lastImportLength=fi.Length;}catch{}using(Perf.T("LoadFile: WB sale protection"))RefreshWorldBossSaleProtection();using(Perf.T("LoadFile: RefreshRtaSavedStatus"))RefreshRtaSavedStatus(f);RefreshReappBadges();using(Perf.T("LoadFile: RefreshSkillUpSummary"))RefreshSkillUpSummary();using(Perf.T("LoadFile: RefreshUpgradeBadge"))RefreshUpgradeBadge();using(Perf.T("LoadFile: RefreshSpdRankBadge"))RefreshSpdRankBadge();RuneEngine.ReleaseJsonCache();using(Perf.T("LoadFile: FillFilters"))FillFilters(false);using(Perf.T("LoadFile: SortObtained"))SortObtained();QueueWorldBossRealtimeCalculation();perfLoad.Dispose();status.Text=Loc.T("status_imported",all.Count.ToString("N0"),sw.Elapsed.TotalSeconds.ToString("0.0"),RuneEngine.LimiteRunesConservees.ToString("N0"),RuneEngine.SeuilApres12.ToString("0.###"),Path.GetFileName(f));return true;}catch(Exception ex){MessageBox.Show(Loc.T("status_import_fail",ex.Message),"Rune Manager",MessageBoxButtons.OK,MessageBoxIcon.Error);return false;}finally{UseWaitCursor=false;}}
     void RefreshReappBadges(){reappNormalBadge.Text="x"+RuneEngine.ReappNormal;reappAncientBadge.Text="x"+RuneEngine.ReappAncient;refinementBadge.Text="x"+RuneEngine.RefinementStones;reappNormalBadge.BringToFront();reappAncientBadge.BringToFront();refinementBadge.BringToFront();SetActionBorder(reevalButton,RuneEngine.ReappNormal>0||RuneEngine.ReappAncient>0);SetActionBorder(refinementButton,RuneEngine.RefinementStones>0);}
-    void RefreshSkillUpSummary(){if(string.IsNullOrWhiteSpace(currentFile)||!File.Exists(currentFile))return;string catalog=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"assets","monsters","catalog.json");if(!File.Exists(catalog))return;try{var roster=RuneEngine.LoadSkillUpRoster(currentFile,catalog);skillGroups=RuneEngine.AnalyzeSkillUps(roster);skillFamilies=RuneEngine.AnalyzeSkillUpFamilies(roster);skillGroupsRevision++;RefreshSkillUpBadge();}catch{}}
-    void RefreshSkillUpBadge(){if(string.IsNullOrWhiteSpace(currentFile)||!File.Exists(currentFile)){SetCountAlert(skillButton,skillBadge,0);return;}int count=RuneEngine.SkillUpStockIncluded(currentFile)?skillGroups.Where(x=>!hiddenSkillTargetIds.Contains(x.Target.MasterId)).Sum(x=>x.UsableUpgrades):-1;SetCountAlert(skillButton,skillBadge,count>0?count:0);}
+    void RefreshSkillUpSummary(){if(string.IsNullOrWhiteSpace(currentFile)||!File.Exists(currentFile))return;string catalog=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"assets","monsters","catalog.json");if(!File.Exists(catalog))return;try{var roster=RuneEngine.LoadSkillUpRoster(currentFile,catalog);skillGroups=RuneEngine.AnalyzeSkillUps(roster);skillFamilies=RuneEngine.AnalyzeSkillUpFamilies(roster);skillGroups5=RuneEngine.AnalyzeSkillUps5(roster);skillGroupsRevision++;RefreshSkillUpBadge();}catch{}}
+    void RefreshSkillUpBadge(){RefreshSkillUp5Badge();if(string.IsNullOrWhiteSpace(currentFile)||!File.Exists(currentFile)){SetCountAlert(skillButton,skillBadge,0);return;}int count=RuneEngine.SkillUpStockIncluded(currentFile)?skillGroups.Where(x=>!hiddenSkillTargetIds.Contains(x.Target.MasterId)).Sum(x=>x.UsableUpgrades):-1;SetCountAlert(skillButton,skillBadge,count>0?count:0);}
     void RefreshUpgradeBadge(){using(RuneEngine.StockSnapshot()){RefreshUpgradeBadgeCore();}}
     void RefreshUpgradeBadgeCore(){int count=all.Count(r=>r.Level>=12&&r.Action!="Sell"&&r.Potential>=RuneEngine.SellThreshold(r)&&!hiddenUpgradeIds.Contains(r.Id)&&HasAvailableImprovement(r));SetCountAlert(improveButton,improveBadge,count);}
     // Notification "nouveau record SPD" : compare le SPD max actuel de chaque slot+set au
@@ -2606,19 +2610,23 @@ const string AppVersion="1.41";
     void OpenCraftMenu(){if(grid.CurrentCell==null||grid.CurrentCell.RowIndex<0)return;var r=grid.Rows[grid.CurrentCell.RowIndex].DataBoundItem as RuneRow;if(r==null)return;string type="",stat="";string colName=grid.Columns[grid.CurrentCell.ColumnIndex].Name;int sub=colName=="Stat1"?0:colName=="Stat2"?1:colName=="Stat3"?2:colName=="Stat4"?3:-1;if(sub>=0&&sub<r.Subs.Count){type="Meule";stat=r.Subs[sub].Stat;}else if(colName=="Recommendation"&&r.RecommendTarget.Length>0){type="Gemme";stat=r.RecommendTarget;}if(type.Length==0||stat.Length==0){status.Text="Ctrl+J : sélectionnez une statistique ou la recommandation de gemme.";return;}if(type=="Meule"&&!IsGrindable(stat)){status.Text=stat+" ne peut pas être meulée.";return;}var menu=new ContextMenuStrip{BackColor=Panel,ForeColor=Color.White,ShowImageMargin=false,Font=new Font("Segoe UI Semibold",10)};menu.Items.Add(new ToolStripLabel(type.ToUpper()+"  •  "+r.Set+"  •  "+stat){ForeColor=Cyan});menu.Items.Add(new ToolStripSeparator());AddCraftItem(menu,r,type,stat,false,4,"SET VIOLET",Color.FromArgb(151,49,230));AddCraftItem(menu,r,type,stat,false,5,"SET LEGENDAIRE",Color.FromArgb(255,112,18));if(!r.Ancient){menu.Items.Add(new ToolStripSeparator());AddCraftItem(menu,r,type,stat,true,4,"IMM. VIOLET",Color.FromArgb(151,49,230));AddCraftItem(menu,r,type,stat,true,5,"IMM. LEGENDAIRE",Color.FromArgb(255,112,18));}Rectangle cell=grid.GetCellDisplayRectangle(grid.CurrentCell.ColumnIndex,grid.CurrentCell.RowIndex,true);menu.Show(grid,new Point(cell.Left,cell.Bottom));}
     void AddCraftItem(ContextMenuStrip menu,RuneRow r,string type,string stat,bool imm,int grade,string label,Color color){int count=RuneEngine.StockCountDetail(r,type,stat,imm,grade);var item=new ToolStripMenuItem(label+"  x"+count){ForeColor=color,Enabled=count>0};item.Click+=(s,e)=>{RuneEngine.ClearStock(r,type,stat,imm,grade);if(type=="Gemme")RuneEngine.Calculate(all);RefreshAfterStockChange();int remaining=RuneEngine.StockCount(r,type,stat);status.Text=label+" "+type.ToLowerInvariant()+" "+stat+" : stock vidé — restant utilisable x"+remaining+".";};menu.Items.Add(item);}
     void RefreshAfterStockChange(){RefreshUpgradeBadge();if(viewMode=="upgrade")RefreshGrid();else grid.Invalidate(true);}
-    void ShowSkillUps(){
-      if(ToggleOffTool(skillButton))return;
+    void ShowSkillUps(){ShowSkillUps(4);}
+    // stars=4 : bouton SKILL-UP 4 etoiles (existant) ; stars=5 : bouton SKILL-UP 5 etoiles.
+    void ShowSkillUps(int stars){
+      Button tierButton=stars==5?skill5Button:skillButton;Func<List<SkillUpGroup>> source=()=>stars==5?skillGroups5:skillGroups;
+      if(ToggleOffTool(tierButton))return;
       if(string.IsNullOrWhiteSpace(currentFile)||!File.Exists(currentFile)){MessageBox.Show(Loc.T("import_first"),Loc.T("skill_title"),MessageBoxButtons.OK,MessageBoxIcon.Information);return;}
       string catalog=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"assets","monsters","catalog.json");if(!File.Exists(catalog)){MessageBox.Show(Loc.T("catalog_missing"),Loc.T("skill_title"),MessageBoxButtons.OK,MessageBoxIcon.Error);return;}
-      List<SkillUpGroup> groups;try{UseWaitCursor=true;if(skillGroups.Count==0)RefreshSkillUpSummary();groups=skillGroups.ToList();}catch(Exception ex){MessageBox.Show(Loc.T("skill_analyse_fail",ex.Message),Loc.T("skill_title"),MessageBoxButtons.OK,MessageBoxIcon.Error);return;}finally{UseWaitCursor=false;}
-      var f=new Form{Text=Loc.T("skill_title"),Icon=Icon,BackColor=Bg,ForeColor=Color.White,Size=new Size(1280,820),MinimumSize=new Size(950,620),StartPosition=FormStartPosition.CenterParent};
-      var head=new Panel{Dock=DockStyle.Top,Height=128,BackColor=Panel,Padding=new Padding(22,14,22,12)};f.Controls.Add(head);head.Controls.Add(new Label{Text="SKILL-UP 4★",ForeColor=Color.FromArgb(244,96,178),Font=new Font("Segoe UI Semibold",22),AutoSize=true,Location=new Point(20,12)});
+      List<SkillUpGroup> groups;try{UseWaitCursor=true;if(skillGroups.Count==0&&skillGroups5.Count==0)RefreshSkillUpSummary();groups=source().ToList();}catch(Exception ex){MessageBox.Show(Loc.T("skill_analyse_fail",ex.Message),Loc.T("skill_title"),MessageBoxButtons.OK,MessageBoxIcon.Error);return;}finally{UseWaitCursor=false;}
+      var f=new Form{Text=stars==5?Loc.T("skill5_title"):Loc.T("skill_title"),Icon=Icon,BackColor=Bg,ForeColor=Color.White,Size=new Size(1280,820),MinimumSize=new Size(950,620),StartPosition=FormStartPosition.CenterParent};
+      var head=new Panel{Dock=DockStyle.Top,Height=128,BackColor=Panel,Padding=new Padding(22,14,22,12)};f.Controls.Add(head);head.Controls.Add(new Label{Text=stars==5?"SKILL-UP 5★":"SKILL-UP 4★",ForeColor=Color.FromArgb(244,96,178),Font=new Font("Segoe UI Semibold",22),AutoSize=true,Location=new Point(20,12)});
       var summary=new Label{ForeColor=Color.Gainsboro,AutoSize=true,Location=new Point(230,25),Font=new Font("Segoe UI",11)};head.Controls.Add(summary);
-      bool stockIncluded=RuneEngine.SkillUpStockIncluded(currentFile);var info=new Label{Text=stockIncluded?Loc.T("skill_protected"):Loc.T("skill_sealed"),ForeColor=stockIncluded?Color.FromArgb(175,188,203):Color.FromArgb(255,184,85),AutoSize=true,Location=new Point(22,92),Font=new Font("Segoe UI",9)};head.Controls.Add(info);
+      bool stockIncluded=RuneEngine.SkillUpStockIncluded(currentFile);var info=new Label{Text=stars==5?Loc.T("skill5_info"):stockIncluded?Loc.T("skill_protected"):Loc.T("skill_sealed"),ForeColor=stockIncluded?Color.FromArgb(175,188,203):Color.FromArgb(255,184,85),AutoSize=true,Location=new Point(22,92),Font=new Font("Segoe UI",9)};head.Controls.Add(info);
       var searchHint=new Label{Text=Loc.T("skill_search"),ForeColor=Color.FromArgb(140,155,170),AutoSize=true,Location=new Point(650,8),Font=new Font("Segoe UI",8)};head.Controls.Add(searchHint);
       var searchSkill=new TextBox{BackColor=Bg,ForeColor=Color.White,BorderStyle=BorderStyle.FixedSingle,Location=new Point(650,24),Size=new Size(220,30),Font=new Font("Segoe UI",11)};head.Controls.Add(searchSkill);
       bool familyMode=false;
-      var familyButton=Button(Loc.T("skill_families"),880,22,175,Color.FromArgb(70,110,150));head.Controls.Add(familyButton);
+      var elemBar=new ElementFilterBar{Location=new Point(230,58),Size=new Size(640,30),BackColor=Panel,Label=k=>k==null?Loc.T("elem_all"):ElementName(k)};head.Controls.Add(elemBar);
+      var familyButton=Button(Loc.T("skill_families"),880,22,175,Color.FromArgb(70,110,150));head.Controls.Add(familyButton);familyButton.Visible=stars!=5;
       var hiddenButton=Button(Loc.T("skill_hidden_show"),1065,22,190,Color.FromArgb(82,70,135));head.Controls.Add(hiddenButton);
       var flow=new BufferedFlow{Dock=DockStyle.Fill,BackColor=Bg,AutoScroll=true,Padding=new Padding(14),WrapContents=true};f.Controls.Add(flow);flow.BringToFront();
       var familyTip=new ToolTip();var familyCards=new List<Tuple<Control,SkillUpFamily,string>>();int familyBuiltRevision=-1;bool showingFamilies=false;
@@ -2629,7 +2637,7 @@ const string AppVersion="1.41";
         familyButton.Text=familyMode?Loc.T("skill_fodder"):Loc.T("skill_families");
         familyButton.BackColor=familyMode?Color.FromArgb(183,71,145):Color.FromArgb(70,110,150);
         if(familyMode){
-          hiddenButton.Visible=false;
+          hiddenButton.Visible=false;elemBar.Visible=false;
           buildFamilyCards();
           flow.SuspendLayout();
           if(!showingFamilies){flow.Controls.Clear();foreach(var x in familyCards)flow.Controls.Add(x.Item1);flow.Controls.Add(emptyFam);showingFamilies=true;}
@@ -2638,24 +2646,26 @@ const string AppVersion="1.41";
           summary.Text=string.Format(Loc.T("skill_family_sum"),vis.ToString("N0"),gaps.ToString("N0"));
           info.Text=Loc.T("skill_family_hint");info.ForeColor=Color.FromArgb(175,188,203);
         }else{
-          hiddenButton.Visible=true;showingFamilies=false;
+          hiddenButton.Visible=true;elemBar.Visible=true;showingFamilies=false;
           flow.SuspendLayout();flow.Controls.Clear();
-          var visible=groups.Where(x=>(showHiddenSkillTargets||!hiddenSkillTargetIds.Contains(x.Target.MasterId))&&(find.Length==0||(x.Target.Name+" "+x.Target.Family).IndexOf(find,StringComparison.OrdinalIgnoreCase)>=0)).ToList();
+          var matching=groups.Where(x=>(showHiddenSkillTargets||!hiddenSkillTargetIds.Contains(x.Target.MasterId))&&(find.Length==0||(x.Target.Name+" "+x.Target.Family).IndexOf(find,StringComparison.OrdinalIgnoreCase)>=0)).ToList();
+          elemBar.SetCounts(matching.GroupBy(x=>(x.Target.Element??"").ToLowerInvariant()).ToDictionary(x=>x.Key,x=>x.Count()),matching.Count);
+          var visible=elemBar.Selected==null?matching:matching.Where(x=>string.Equals(x.Target.Element,elemBar.Selected,StringComparison.OrdinalIgnoreCase)).ToList();
           foreach(var group in visible)flow.Controls.Add(SkillCard(group,hiddenSkillTargetIds.Contains(group.Target.MasterId),render));
           int hidden=groups.Count(x=>hiddenSkillTargetIds.Contains(x.Target.MasterId));
-          summary.Text=string.Format(Loc.T("skill_summary"),visible.Count.ToString("N0"),visible.Sum(x=>x.UsableUpgrades).ToString("N0"),hidden.ToString("N0"),hidden>1?"s":"");
+          summary.Text=string.Format(Loc.T("skill_summary"),visible.Count.ToString("N0"),(stars==5?RuneEngine.SkillUp5UsableTotal(visible):visible.Sum(x=>x.UsableUpgrades)).ToString("N0"),hidden.ToString("N0"),hidden>1?"s":"");
           hiddenButton.Text=showHiddenSkillTargets?Loc.T("skill_hidden_hide"):Loc.T("skill_hidden_show");
-          info.Text=stockIncluded?Loc.T("skill_protected"):Loc.T("skill_sealed");
+          info.Text=stars==5?Loc.T("skill5_info"):stockIncluded?Loc.T("skill_protected"):Loc.T("skill_sealed");
           info.ForeColor=stockIncluded?Color.FromArgb(175,188,203):Color.FromArgb(255,184,85);
           if(flow.Controls.Count==0)flow.Controls.Add(new Label{Text=hidden>0&&!showHiddenSkillTargets?Loc.T("skill_empty_hidden"):Loc.T("skill_empty_none"),ForeColor=Color.Silver,AutoSize=true,Font=new Font("Segoe UI",13),Margin=new Padding(20)});
           flow.ResumeLayout();
         }
       };
-      hiddenButton.Click+=(s,e)=>{showHiddenSkillTargets=!showHiddenSkillTargets;render();};
+      hiddenButton.Click+=(s,e)=>{showHiddenSkillTargets=!showHiddenSkillTargets;render();};elemBar.SelectedChanged+=(s,e)=>render();
       familyButton.Click+=(s,e)=>{familyMode=!familyMode;if(familyMode)UseWaitCursor=true;render();UseWaitCursor=false;};
       var searchDebounce=new Timer{Interval=120};searchDebounce.Tick+=(s,e)=>{searchDebounce.Stop();render();};
       searchSkill.TextChanged+=(s,e)=>{searchDebounce.Stop();searchDebounce.Start();};render();
-      int seenSkillRevision=skillGroupsRevision;var liveSkillTimer=new Timer{Interval=500};liveSkillTimer.Tick+=(s,e)=>{if(seenSkillRevision==skillGroupsRevision)return;seenSkillRevision=skillGroupsRevision;groups=skillGroups.ToList();stockIncluded=RuneEngine.SkillUpStockIncluded(currentFile);render();};f.Shown+=(s,e)=>liveSkillTimer.Start();f.FormClosed+=(s,e)=>{searchDebounce.Stop();searchDebounce.Dispose();liveSkillTimer.Stop();liveSkillTimer.Dispose();};OpenToolFrom(skillButton,f,1280,true);
+      int seenSkillRevision=skillGroupsRevision;var liveSkillTimer=new Timer{Interval=500};liveSkillTimer.Tick+=(s,e)=>{if(seenSkillRevision==skillGroupsRevision)return;seenSkillRevision=skillGroupsRevision;groups=source().ToList();stockIncluded=RuneEngine.SkillUpStockIncluded(currentFile);render();};f.Shown+=(s,e)=>liveSkillTimer.Start();f.FormClosed+=(s,e)=>{searchDebounce.Stop();searchDebounce.Dispose();liveSkillTimer.Stop();liveSkillTimer.Dispose();};OpenToolFrom(tierButton,f,1280,true);
     }
     Control SkillCard(SkillUpGroup group,bool hidden,Action refresh){
       var card=new Panel{Width=575,Height=190,BackColor=hidden?Color.FromArgb(34,27,39):Color.FromArgb(13,23,36),Margin=new Padding(10),Padding=new Padding(12)};var accent=new Panel{BackColor=hidden?Color.FromArgb(115,90,125):Color.FromArgb(210,70,155),Dock=DockStyle.Left,Width=4};card.Controls.Add(accent);

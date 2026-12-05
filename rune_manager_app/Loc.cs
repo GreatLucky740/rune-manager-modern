@@ -79,6 +79,10 @@ namespace RuneManagerModern
 			Add("explain_quota", "Au-delà du quota : vendue.", "Past the quota: sold.");
 			Add("rules", "Règles", "Rules");
 			Add("skillup", "SKILL-UP 4★", "SKILL-UP 4★");
+			Add("skillup5", "SKILL-UP 5★", "SKILL-UP 5★");
+			Add("skill5_title", "Skill-Up 5★", "Skill-Up 5★");
+			Add("elem_all", "Tous", "All");
+			Add("skill5_info", "Nourriture : doublons 5★ du même monstre (même élément) dans le stockage, et Devilmon (utilisables sur n'importe quel monstre, comptés une seule fois).", "Fodder: 5★ duplicates of the same monster (same element) in storage, and Devilmon (usable on any monster, counted only once).");
 			Add("rta", "RTA  PICK / BAN", "RTA  PICK / BAN");
 			Add("codes", "CODES SW", "SW CODES");
 			Add("codes_title", "Codes actifs", "Active codes");

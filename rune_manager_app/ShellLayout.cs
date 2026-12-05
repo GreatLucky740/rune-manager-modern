@@ -40,7 +40,7 @@ namespace RuneManagerModern {
       return potButton;
     }
     void PaintNavSelection(){
-      Button[] items={importButton,potButton,obtButton,improveButton,reevalButton,refinementButton,presetButton,coefficientButton,autoKeepButton,autoReevalButton,quotaButton,spdRankButton,moyButton,skillButton,rtaButton,pvpButton,cairosButton,codesButton,retentionButton};
+      Button[] items={importButton,potButton,obtButton,improveButton,reevalButton,refinementButton,presetButton,coefficientButton,autoKeepButton,autoReevalButton,quotaButton,spdRankButton,moyButton,skillButton,skill5Button,rtaButton,pvpButton,cairosButton,codesButton,retentionButton};
       Button view=ViewModeButton();
       for(int i=0;i<items.Length;i++){
         Button b=items[i];if(b==null)continue;
@@ -148,11 +148,13 @@ namespace RuneManagerModern {
       if(improveBadge!=null)improveBadge.Size=improveBadge.UseNewTag?newSz:countSz;
       if(spdRankBadge!=null)spdRankBadge.Size=countSz;
       if(skillBadge!=null)skillBadge.Size=countSz;
+      if(skill5Badge!=null)skill5Badge.Size=countSz;
       if(codesBadge!=null)codesBadge.Size=countSz;
       if(updateBadge!=null)updateBadge.Size=countSz;
       PlaceBadgeRight(improveBadge,improveButton,4);
       PlaceBadgeRight(spdRankBadge,spdRankButton,4);
       PlaceBadgeRight(skillBadge,skillButton,4);
+      PlaceBadgeRight(skill5Badge,skill5Button,4);
       PlaceBadgeRight(codesBadge,codesButton,4);
       PlaceBadgeRight(updateBadge,updateButton,4);
       int wideH=Math.Max(16,navBtnH-6);
@@ -321,7 +323,7 @@ namespace RuneManagerModern {
       return Math.Max(minH,lines*(NavLineH(b.Font)+2)+6);
     }
     void FitNavButtonText(){
-      Button[] all={importButton,potButton,obtButton,improveButton,reevalButton,refinementButton,presetButton,coefficientButton,autoKeepButton,autoReevalButton,quotaButton,spdRankButton,moyButton,skillButton,rtaButton,pvpButton,cairosButton,codesButton,retentionButton,updateButton};
+      Button[] all={importButton,potButton,obtButton,improveButton,reevalButton,refinementButton,presetButton,coefficientButton,autoKeepButton,autoReevalButton,quotaButton,spdRankButton,moyButton,skillButton,skill5Button,rtaButton,pvpButton,cairosButton,codesButton,retentionButton,updateButton};
       for(int i=0;i<all.Length;i++){
         Button b=all[i];if(b==null||b.IsDisposed)continue;
         b.AutoEllipsis=false;b.UseCompatibleTextRendering=true;
@@ -374,7 +376,7 @@ namespace RuneManagerModern {
       if(titleLabel!=null){titleLabel.Location=new Point(12,titleY);titleLabel.Size=new Size(228,titleH);AssignFont(titleLabel,scaleTitleFont);}
       if(counters!=null)AssignFont(counters,scaleCountFont);
       int nw=Math.Max(180,NavFullW-20);
-      Button[] flowBtns={potButton,obtButton,improveButton,reevalButton,refinementButton,presetButton,coefficientButton,autoKeepButton,autoReevalButton,quotaButton,spdRankButton,moyButton,skillButton,rtaButton,pvpButton,cairosButton,codesButton,retentionButton};
+      Button[] flowBtns={potButton,obtButton,improveButton,reevalButton,refinementButton,presetButton,coefficientButton,autoKeepButton,autoReevalButton,quotaButton,spdRankButton,moyButton,skillButton,skill5Button,rtaButton,pvpButton,cairosButton,codesButton,retentionButton};
       Padding btnPad=new Padding(8,Math.Max(0,btnMV/2),8,Math.Max(0,btnMV/2));
       for(int i=0;i<flowBtns.Length;i++){
         Button b=flowBtns[i];if(b==null)continue;
@@ -393,7 +395,7 @@ namespace RuneManagerModern {
       if(langCombo!=null)AssignFont(langCombo,scaleTinyFont);
       if(navPinButton!=null)AssignFont(navPinButton,scaleTinyFont);
       if(versionLabel!=null)AssignFont(versionLabel,scaleTinyFont);
-      CountBadge[] badges={improveBadge,skillBadge,spdRankBadge,codesBadge,updateBadge};
+      CountBadge[] badges={improveBadge,skillBadge,skill5Badge,spdRankBadge,codesBadge,updateBadge};
       for(int i=0;i<badges.Length;i++)if(badges[i]!=null)AssignFont(badges[i],scaleTinyFont);
       if(reappNormalBadge!=null)AssignFont(reappNormalBadge,scaleTinyFont);
       if(reappAncientBadge!=null)AssignFont(reappAncientBadge,scaleTinyFont);

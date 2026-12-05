@@ -504,6 +504,9 @@ namespace RuneManagerModern
 			Add("skill_hidden_card", "MASQUÉ — CLIC DROIT POUR RÉAFFICHER", "HIDDEN — RIGHT-CLICK TO SHOW AGAIN");
 			Add("skill_fodder_ok", "DOUBLONS UTILISABLES", "USABLE FODDER");
 			Add("skill_fodder_none", "AUCUN DOUBLON DISPONIBLE ACTUELLEMENT", "NO FODDER AVAILABLE RIGHT NOW");
+			Add("skill_fodder_hide", "Ne plus proposer {0} comme sacrifice", "Stop suggesting {0} as fodder");
+			Add("skill_fodder_unhide", "Proposer de nouveau {0} comme sacrifice", "Suggest {0} as fodder again");
+			Add("skill_fodder_hidden_tip", "masqué (clic droit pour réafficher)", "hidden (right-click to show again)");
 			Add("skill_hide", "Cacher ce monstre de la page Skill-Up", "Hide this monster from the Skill-Up page");
 			Add("skill_unhide", "Réafficher ce monstre", "Show this monster again");
 			Add("spd_info", "1 ligne par set+slot (meilleure rune du slot) — slots 1, 3, 4, 5, 6. SPD de base hors meule, SPD + meules = base + grind.", "1 row per set+slot (best rune on that slot) — slots 1, 3, 4, 5, 6. Base SPD without grind, SPD + grind = base + grindstone.");

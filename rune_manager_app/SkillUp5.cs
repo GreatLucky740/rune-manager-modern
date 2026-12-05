@@ -66,6 +66,23 @@ namespace RuneManagerModern {
   }
 
   sealed partial class MainForm {
+    // Sacrifices masques (unit_master_id) : le monstre n'est plus propose comme nourriture,
+    // sur aucune carte (4 et 5 etoiles), et ne compte plus dans les badges. Clic droit sur
+    // son portrait dans une carte pour masquer / reafficher. Sauvegarde : SKILLFODDERHIDDEN.
+    readonly HashSet<int> hiddenSkillFodderIds=new HashSet<int>();
+    List<SkillUpGroup> WithoutHiddenFodder(IEnumerable<SkillUpGroup> groups){
+      var result=new List<SkillUpGroup>();
+      foreach(var g in groups){
+        if(hiddenSkillFodderIds.Count==0||!g.Fodders.Any(f=>hiddenSkillFodderIds.Contains(f.MasterId))){result.Add(g);continue;}
+        var kept=g.Fodders.Where(f=>!hiddenSkillFodderIds.Contains(f.MasterId)).ToList();
+        if(kept.Count>0)result.Add(new SkillUpGroup{Target=g.Target,Fodders=kept});
+      }
+      return result;
+    }
+    void ToggleHiddenFodder(int masterId,Action refresh){
+      if(!hiddenSkillFodderIds.Remove(masterId))hiddenSkillFodderIds.Add(masterId);
+      SaveEngineSettings();RefreshSkillUpBadge();if(refresh!=null)refresh();
+    }
     Button skill5Button;
     readonly CountBadge skill5Badge=new CountBadge();
     List<SkillUpGroup> skillGroups5=new List<SkillUpGroup>();
@@ -80,7 +97,7 @@ namespace RuneManagerModern {
     void RefreshSkillUp5Badge(){
       if(skill5Button==null)return;
       if(string.IsNullOrWhiteSpace(currentFile)||!File.Exists(currentFile)){SetCountAlert(skill5Button,skill5Badge,0);return;}
-      int count=RuneEngine.SkillUpStockIncluded(currentFile)?RuneEngine.SkillUp5UsableTotal(skillGroups5.Where(x=>!hiddenSkillTargetIds.Contains(x.Target.MasterId))):0;
+      int count=RuneEngine.SkillUpStockIncluded(currentFile)?RuneEngine.SkillUp5UsableTotal(WithoutHiddenFodder(skillGroups5.Where(x=>!hiddenSkillTargetIds.Contains(x.Target.MasterId)))):0;
       SetCountAlert(skill5Button,skill5Badge,count>0?count:0);
     }
   }

@@ -1,13 +1,15 @@
 {
-    "build": 73,
+    "build": 74,
     "version": "1.42",
     "url": "https://github.com/GreatLucky740/rune-manager-modern/releases/latest/download/Rune_Manager_Update.exe",
     "notes_fr": [
+        "CORRECTIF : Correctif de bug.",
         "SKILL-UP 5★ : Nouveau bouton sous le Skill-up 4★, même fonctionnement mais pour les monstres natifs 5★. Doublons du même monstre et même élément dans le stockage, plus les Devilmon (lus aussi dans le stockage de matériaux) utilisables sur n'importe quel monstre. Ils sont comptés une seule fois dans le total.",
         "FILTRE ÉLÉMENT : Les fenêtres Skill-up 4★ et 5★ ont une rangée de filtres avec les icônes officielles (Feu, Eau, Vent, Lumière, Ténèbres) et le nombre de monstres par élément. Un clic n'affiche que l'élément choisi.",
         "VENTE PAR ERREUR : L'alerte de rune vendue par erreur affiche maintenant la rune à racheter avec le visuel des cartes, au lieu d'un simple texte."
     ],
     "notes_en": [
+        "FIX : Bug fix.",
         "SKILL-UP 5★ : New button under Skill-up 4★, same behavior but for natural 5★ monsters. Duplicates of the same monster and same element in storage, plus Devilmon (also read from the material storage) usable on any monster. They are counted only once in the total.",
         "ELEMENT FILTER : The Skill-up 4★ and 5★ windows have a row of filters with the official icons (Fire, Water, Wind, Light, Dark) and the number of monsters per element. One click shows only the chosen element.",
         "MISTAKEN SALE : The alert for a rune sold by mistake now shows the rune to buy back with the cards visual, instead of plain text."

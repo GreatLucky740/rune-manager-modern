@@ -1,19 +1,15 @@
 {
-    "build":  72,
-    "version":  "1.41",
-    "url":  "https://github.com/GreatLucky740/rune-manager-modern/releases/latest/download/Rune_Manager_Update.exe",
-    "notes_fr":  [
-                     "MENU : Nouveau style des boutons du menu, en cartes arrondies plus modernes, avec un survol plus visible.",
-                     "BOUTON ACTIF : Le tri ou l'outil sélectionné est surligné, avec un petit indicateur cyan lumineux à gauche.",
-                     "COMPTEURS : Les badges des boutons (Amélioration, Skill-up, Classement SPD, Codes, Mise à jour) affichent maintenant le nombre dans une pastille rouge (ex. 12, 99+) au lieu de l'étiquette « NEW ».",
-                     "BARRE DE GAUCHE : Bande du menu replié redessinée, plus discrète, qui s'éclaire au survol. Le menu s'ouvre toujours au survol.",
-                     "GEMME : Quand deux presets sont à égalité, l'appli garde celui qui utilise la stat déjà gemmée. Plus d'aller-retour entre deux gemmes (ex. Res% → Acc% → Res%)."
-                 ],
-    "notes_en":  [
-                     "MENU : New style for the menu buttons, as more modern rounded cards, with a more visible hover.",
-                     "ACTIVE BUTTON : The selected sort or tool is highlighted, with a small glowing cyan indicator on the left.",
-                     "COUNTERS : Button badges (Upgrade, Skill-up, SPD ranking, Codes, Update) now show the number in a red pill (e.g. 12, 99+) instead of the \"NEW\" tag.",
-                     "LEFT BAR : Redesigned collapsed menu bar, more discreet, lighting up on hover. The menu still opens on hover.",
-                     "GEM : When two presets are tied, the app keeps the one using the already gemmed stat. No more back-and-forth between two gems (e.g. Res% → Acc% → Res%)."
-                 ]
+    "build": 73,
+    "version": "1.42",
+    "url": "https://github.com/GreatLucky740/rune-manager-modern/releases/latest/download/Rune_Manager_Update.exe",
+    "notes_fr": [
+        "SKILL-UP 5★ : Nouveau bouton sous le Skill-up 4★, même fonctionnement mais pour les monstres natifs 5★. Doublons du même monstre et même élément dans le stockage, plus les Devilmon (lus aussi dans le stockage de matériaux) utilisables sur n'importe quel monstre. Ils sont comptés une seule fois dans le total.",
+        "FILTRE ÉLÉMENT : Les fenêtres Skill-up 4★ et 5★ ont une rangée de filtres avec les icônes officielles (Feu, Eau, Vent, Lumière, Ténèbres) et le nombre de monstres par élément. Un clic n'affiche que l'élément choisi.",
+        "VENTE PAR ERREUR : L'alerte de rune vendue par erreur affiche maintenant la rune à racheter avec le visuel des cartes, au lieu d'un simple texte."
+    ],
+    "notes_en": [
+        "SKILL-UP 5★ : New button under Skill-up 4★, same behavior but for natural 5★ monsters. Duplicates of the same monster and same element in storage, plus Devilmon (also read from the material storage) usable on any monster. They are counted only once in the total.",
+        "ELEMENT FILTER : The Skill-up 4★ and 5★ windows have a row of filters with the official icons (Fire, Water, Wind, Light, Dark) and the number of monsters per element. One click shows only the chosen element.",
+        "MISTAKEN SALE : The alert for a rune sold by mistake now shows the rune to buy back with the cards visual, instead of plain text."
+    ]
 }

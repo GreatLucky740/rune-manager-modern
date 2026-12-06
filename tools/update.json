@@ -1,11 +1,19 @@
 {
-    "build": 75,
-    "version": "1.43",
+    "build": 76,
+    "version": "1.44",
     "url": "https://github.com/GreatLucky740/rune-manager-modern/releases/latest/download/Rune_Manager_Update.exe",
     "notes_fr": [
-        "SKILL-UP : On peut maintenant cacher un sacrifice dans les pages Skill-up 4★ et 5★ (clic droit sur son portrait). Il n'est plus proposé sur aucune carte et ne compte plus dans le total. Pour le réafficher, utilise le bouton « Afficher les monstres cachés »."
+        "TRADUCTION : Les textes qui restaient en français en mode anglais sont maintenant traduits, y compris l'installateur et l'outil de mise à jour.",
+        "BOUTON ÉPINGLE : Le bouton pour épingler le menu est de nouveau lisible (icône au lieu du texte coupé).",
+        "FERMETURE AUTO : Les pages de décision (réévaluation, meule) se ferment toutes seules dès que tu confirmes ton choix en jeu.",
+        "VENTE PAR ERREUR : La page de rune vendue par erreur se ferme quand tu la rachètes. Si tu en as vendu plusieurs, chaque rune rachetée disparaît de la liste.",
+        "ARTÉFACTS : L'application gère maintenant aussi les artéfacts."
     ],
     "notes_en": [
-        "SKILL-UP : You can now hide a fodder monster on the Skill-up 4★ and 5★ pages (right-click its portrait). It is no longer suggested on any card and no longer counts in the total. To show it again, use the \"Show hidden monsters\" button."
+        "TRANSLATION : The texts that stayed in French in English mode are now translated, including the installer and the updater.",
+        "PIN BUTTON : The button that pins the menu is readable again (icon instead of clipped text).",
+        "AUTO CLOSE : Decision pages (reappraisal, grindstone) close by themselves as soon as you confirm your choice in game.",
+        "MISTAKEN SALE : The page for a rune sold by mistake closes when you buy it back. If you sold several, each rune you buy back leaves the list.",
+        "ARTIFACTS : The app now handles artifacts too."
     ]
 }

@@ -21,7 +21,7 @@ namespace RuneManagerModern {
       var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;g.TextRenderingHint=System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
       Color parentBg=b.Parent!=null?b.Parent.BackColor:NavBg;
       g.Clear(parentBg);
-      bool selected=b==currentToolButton||b==ViewModeButton();
+      bool selected=b==currentToolButton||(artifactMode?b==artSelectedButton&&currentToolButton==null:b==ViewModeButton());
       bool hover=b.ClientRectangle.Contains(b.PointToClient(Cursor.Position));
       bool pressed=hover&&(Control.MouseButtons&MouseButtons.Left)!=0;
       Color accent=b.FlatAppearance.BorderColor;if(accent.IsEmpty||accent.A==0)accent=Cyan;

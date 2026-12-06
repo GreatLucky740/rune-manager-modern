@@ -375,9 +375,9 @@ namespace RuneManagerModern {
       int titleY=6;int impY=titleY+titleH+8;
       if(titleLabel!=null){titleLabel.Location=new Point(12,titleY);titleLabel.Size=new Size(228,titleH);AssignFont(titleLabel,scaleTitleFont);}
       if(counters!=null)AssignFont(counters,scaleCountFont);
-      int nw=Math.Max(180,NavFullW-20);
+      int nw=Math.Max(180,NavFullW-16);
       Button[] flowBtns={potButton,obtButton,improveButton,reevalButton,refinementButton,presetButton,coefficientButton,autoKeepButton,autoReevalButton,quotaButton,spdRankButton,moyButton,skillButton,skill5Button,rtaButton,pvpButton,cairosButton,codesButton,retentionButton};
-      Padding btnPad=new Padding(8,Math.Max(0,btnMV/2),8,Math.Max(0,btnMV/2));
+      Padding btnPad=new Padding(8,Math.Max(0,btnMV/2),0,Math.Max(0,btnMV/2));
       for(int i=0;i<flowBtns.Length;i++){
         Button b=flowBtns[i];if(b==null)continue;
         b.Width=nw;b.Margin=btnPad;AssignFont(b,scaleBtnFont);
@@ -387,10 +387,10 @@ namespace RuneManagerModern {
       if(importButton!=null){importButton.SetBounds(8,impY,nw,btnH);AssignFont(importButton,scaleBtnFont);}
       if(updateButton!=null)AssignFont(updateButton,scaleBtnFont);
       Label[] secs={navSortLbl,navToolsLbl,navAppLbl,navKeepLbl};
-      Padding secPad=new Padding(12,Math.Max(2,secMV-2),8,2);
+      Padding secPad=new Padding(12,Math.Max(2,secMV-2),0,2);
       for(int i=0;i<secs.Length;i++){
         Label s=secs[i];if(s==null)continue;
-        s.Width=nw;s.Height=secH;s.Margin=secPad;AssignFont(s,scaleSecFont);
+        s.Width=nw-4;s.Height=secH;s.Margin=secPad;AssignFont(s,scaleSecFont);
       }
       if(langCombo!=null)AssignFont(langCombo,scaleTinyFont);
       if(navPinButton!=null)AssignFont(navPinButton,scaleTinyFont);
@@ -513,7 +513,7 @@ namespace RuneManagerModern {
       if(navPinButton==null)return;
       navPinButton.FlatAppearance.BorderColor=navPinned?Cyan:Color.FromArgb(40,70,90);
       navPinButton.ForeColor=navPinned?Cyan:Color.FromArgb(205,216,228);
-      if(navPinTip!=null)navPinTip.SetToolTip(navPinButton,Loc.T(navPinned?"nav_unpin":"nav_pin"));
+      if(navPinTip!=null)navPinTip.SetToolTip(navPinButton,Loc.T(navPinned?"nav_unpin":"nav_pin"));navPinButton.Invalidate();
     }
     void ApplyNavChrome(){
       if(shellRoot==null||leftNav==null)return;

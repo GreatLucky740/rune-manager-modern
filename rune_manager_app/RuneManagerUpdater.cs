@@ -9,12 +9,13 @@ using System.Windows.Forms;
 namespace RuneManagerModernUpdater {
   static class Program {
     [STAThread]
+    static string L(string fr,string en){return System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName=="fr"?fr:en;}
     static void Main(string[] args) {
       try {
         string target=Arg(args,"--target")??DetectInstallRoot();
         int waitPid;int.TryParse(Arg(args,"--wait")??"0",out waitPid);
         if(string.IsNullOrEmpty(target)||!LooksLikeInstall(target)){
-          MessageBox.Show("Rune Manager introuvable.\r\nLance l'appli une fois, puis relance cette mise à jour.","Mise à jour Rune Manager",MessageBoxButtons.OK,MessageBoxIcon.Information);
+          MessageBox.Show(L("Rune Manager introuvable.\r\nLance l'appli une fois, puis relance cette mise à jour.","Rune Manager not found.\r\nStart the app once, then run this update again."),L("Mise à jour Rune Manager","Rune Manager update"),MessageBoxButtons.OK,MessageBoxIcon.Information);
           return;
         }
         if(waitPid>0){
@@ -38,7 +39,7 @@ namespace RuneManagerModernUpdater {
         string start=File.Exists(launcher)?launcher:core;
         Process.Start(new ProcessStartInfo(start){UseShellExecute=true,WorkingDirectory=File.Exists(launcher)?target:data});
       } catch(Exception ex) {
-        MessageBox.Show("La mise à jour n'a pas pu être terminée :\r\n"+ex.Message+"\r\n\r\nFerme Rune Manager puis relance cet exe.","Erreur de mise à jour",MessageBoxButtons.OK,MessageBoxIcon.Error);
+        MessageBox.Show(L("La mise à jour n'a pas pu être terminée :\r\n","The update could not be finished:\r\n")+ex.Message+L("\r\n\r\nFerme Rune Manager puis relance cet exe.","\r\n\r\nClose Rune Manager, then run this exe again."),L("Erreur de mise à jour","Update error"),MessageBoxButtons.OK,MessageBoxIcon.Error);
       }
     }
     static string Arg(string[] args,string name){

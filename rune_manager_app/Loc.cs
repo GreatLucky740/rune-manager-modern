@@ -33,12 +33,12 @@ namespace RuneManagerModern
 			Add("sort_potential", "Tri Potential Value", "Potential Value sort");
 			Add("sort_obtained", "Tri Obtained", "Obtained sort");
 			Add("sort_upgrade", "Tri Amélioration Disponible", "Available Upgrade sort");
-			Add("sort_reeval", "TRI REEVAL", "REAPP SORT");
-			Add("sort_refinement", "TRI REFINEMENT", "REFINEMENT SORT");
+			Add("sort_reeval", "TRI RÉÉVAL", "REAPP SORT");
+			Add("sort_refinement", "TRI RAFFINAGE", "REFINEMENT SORT");
 			Add("preset", "Preset", "Preset");
 			Add("coefficient", "Coefficient", "Coefficient");
 			Add("autokeep", "Auto-Keep", "Auto-Keep");
-			Add("autoreeval", "AUTO REEVAL", "AUTO REAPPS");
+			Add("autoreeval", "AUTO RÉÉVAL", "AUTO REAPPS");
 			Add("autoreeval_title", "Auto Reeval cible", "Auto reappraisal targets");
 			Add("autoreeval_info", "Clique une case pour cocher les innées de ce slot. Tu peux en prendre plusieurs, chacune avec un minimum. Vide = pas de règle. Seules les runes légendaires de base, 6★, pas héroïques, deviennent cible reeval et restent gardées. Les antiques aussi, avec le bouton runes antiques.", "Click a cell to check the innates for that slot. You can pick several, each with a minimum. Empty = no rule. Only base legendary 6★ runes, not hero, become reappraisal targets and stay kept. Ancient runes count too, with the ancient button.");
 			Add("autoreeval_pick", "Innées — slot {0}", "Innates — slot {0}");
@@ -81,8 +81,127 @@ namespace RuneManagerModern
 			Add("skillup", "SKILL-UP 4★", "SKILL-UP 4★");
 			Add("skillup5", "SKILL-UP 5★", "SKILL-UP 5★");
 			Add("skill5_title", "Skill-Up 5★", "Skill-Up 5★");
+			Add("mode_runes", "RUNES", "RUNES");
+			Add("mode_artifacts", "ARTÉFACTS", "ARTIFACTS");
+			Add("art_sec_list", "LISTE", "LIST");
+			Add("art_sec_sorts", "TRI ARTÉFACTS", "ARTIFACT SORTS");
+			Add("art_conv_max", "Conversion max", "Max conversion");
+			Add("art_conv_avg", "moyenne {0}%", "average {0}%");
+			Add("art_conv_stone", "Pierre de conversion : {0}", "Conversion stone: {0}");
+			Add("art_conv_nostock", "pas en stock, légendaire par défaut", "not in stock, Legend by default");
+			Add("art_conv_sure", "Gain sûr : même le jet le plus bas fait mieux que la stat actuelle.", "Sure gain: even the lowest roll beats the current stat.");
+			Add("art_conv_likely", "Gain probable : mieux que la stat actuelle avec un jet moyen ; un jet bas peut faire moins bien.", "Likely gain: beats the current stat with an average roll; a low roll may do worse.");
+			Add("art_conv_max_tip", "Aucune conversion n'améliore cet artéfact pour {0}.", "No conversion improves this artifact for {0}.");
+			Add("art_slot_elem", "Artéfact d'attribut", "Attribute artifact");
+			Add("art_slot_type", "Artéfact de type", "Type artifact");
+			Add("art_sort_reapp", "TRI RÉÉVAL", "REAPPRAISAL SORT");
+			Add("art_not_owned", "Pas sur le compte : la note sera utilisée si tu l'obtiens", "Not on the account: the rating will apply once you get it");
+			Add("art_not_owned_short", "(pas sur le compte)", "(not owned)");
+			Add("art_core_label", "Fragments de noyau", "Core fragments");
+			Add("art_thr_btn", "SEUIL DE VENTE  •  {0}", "SELL THRESHOLD  •  {0}");
+			Add("art_thr_title", "Artéfacts — seuil de vente", "Artifacts — sell threshold");
+			Add("art_thr_info", "Un artéfact est gardé (Keep) si son meilleur Potential Value, tous monstres confondus, atteint ce seuil. Sinon il passe en Sell. Valeur par défaut : {0}.", "An artifact is kept (Keep) when its best Potential Value, across all monsters, reaches this threshold. Otherwise it is marked Sell. Default: {0}.");
+			Add("art_thr_label", "Seuil", "Threshold");
+			Add("art_thr_apply", "Appliquer", "Apply");
+			Add("art_thr_default", "Par défaut", "Default");
+			Add("art_thr_preview", "Avec ce seuil : {0} Keep  •  {1} Sell\r\nActuellement : {2} Keep  •  {3} Sell", "With this threshold: {0} Keep  •  {1} Sell\r\nCurrently: {2} Keep  •  {3} Sell");
+			Add("art_thr_applied", "Seuil de vente des artéfacts : {0}", "Artifact sell threshold: {0}");
+			Add("art_keep_deck", "Keep • Deck", "Keep • Deck");
+			Add("art_keep_wb", "Keep • WB", "Keep • WB");
+			Add("art_keep_deck_tip", "Gardé automatiquement : porté par {0}, dans un deck.", "Kept automatically: worn by {0}, in a deck.");
+			Add("art_keep_wb_tip", "Gardé automatiquement : équipe World Boss ({0}).", "Kept automatically: World Boss team ({0}).");
+			Add("art_tip_core", "Fragments de noyau d'artéfact (10 par réévaluation)", "Artifact core fragments (10 per reappraisal)");
+			Add("art_status_pot", "Artéfacts triés par Potential Value.", "Artifacts sorted by Potential Value.");
+			Add("art_status_obtained", "Artéfacts triés du plus récent au plus ancien.", "Artifacts sorted from newest to oldest.");
+			Add("art_status_upgrade", "Artéfacts à améliorer avec une pierre de conversion en stock.", "Artifacts you can improve with a conversion stone in stock.");
+			Add("art_status_reapp", "Artéfacts +15 aux mauvaises sous-stats mais à la base recherchée : légendaires d'abord, puis la base voulue par le plus de monstres.", "+15 artifacts with poor substats but a wanted base: legendary first, then the base most monsters want.");
+			Add("art_sec_tools", "OUTILS", "TOOLS");
+			Add("art_all", "TOUS LES ARTÉFACTS", "ALL ARTIFACTS");
+			Add("art_unequipped", "NON ÉQUIPÉS", "UNEQUIPPED");
+			Add("art_equipped", "ÉQUIPÉS", "EQUIPPED");
+			Add("art_sell", "À VENDRE", "TO SELL");
+			Add("art_power", "À AMÉLIORER", "TO POWER UP");
+			Add("art_better", "MEILLEURE UTILISATION", "BETTER USE");
+			Add("art_notes", "NOTES DES MONSTRES", "MONSTER RATINGS");
+			Add("art_notes_title", "Artéfacts — notes des monstres", "Artifacts — monster ratings");
+			Add("art_hint", "Artéfacts : double-clic sur une ligne pour voir les meilleurs monstres, clic droit pour modifier les notes.", "Artifacts: double-click a row to see the best monsters, right-click to edit ratings.");
+			Add("art_search", "Monstre, stat, élément…", "Monster, stat, element…");
+			Add("art_type_elem", "Attribut", "Attribute");
+			Add("art_type_arch", "Archétype", "Archetype");
+			Add("art_main_hp", "PV", "HP");
+			Add("arch_attack", "Attaque", "Attack");
+			Add("arch_defense", "Défense", "Defense");
+			Add("arch_hp", "PV", "HP");
+			Add("arch_support", "Support", "Support");
+			Add("art_act_sell", "Vendre", "Sell");
+			Add("art_act_power", "Améliorer", "Power up");
+			Add("art_act_keep", "Garder", "Keep");
+			Add("art_col_type", "Type", "Type");
+			Add("art_col_rank", "Rareté", "Rarity");
+			Add("art_col_level", "Niv.", "Lvl");
+			Add("art_col_main", "Principale", "Main");
+			Add("art_col_sub1", "Stat 1", "Stat 1");
+			Add("art_col_sub2", "Stat 2", "Stat 2");
+			Add("art_col_sub3", "Stat 3", "Stat 3");
+			Add("art_col_sub4", "Stat 4", "Stat 4");
+			Add("art_col_on", "Équipé sur", "Equipped on");
+			Add("art_col_current", "Score actuel", "Current score");
+			Add("art_col_bestmon", "Meilleur monstre", "Best monster");
+			Add("art_col_best", "Potential Value", "Potential Value");
+			Add("art_col_pot", "Conversion recommandée", "Recommended conversion");
+			Add("art_col_gain", "Gain", "Gain");
+			Add("art_col_action", "Action", "Action");
+			Add("art_summary", "{0} artéfacts affichés sur {1}  •  {2}/{3} monstres notés (Excel {4}, méta RTA {5}, perso {6})", "{0} artifacts shown of {1}  •  {2}/{3} monsters rated (Excel {4}, RTA meta {5}, custom {6})");
+			Add("art_fail", "Lecture des artéfacts impossible : {0}", "Could not read artifacts: {0}");
+			Add("art_menu_best", "Voir les meilleurs monstres pour cet artéfact", "Show the best monsters for this artifact");
+			Add("art_menu_notes", "Modifier les notes de {0}", "Edit {0}'s ratings");
+			Add("art_best_title", "Artéfact — meilleurs monstres", "Artifact — best monsters");
+			Add("art_worn_by", "Porté par {0}", "Worn by {0}");
+			Add("art_c_monster", "Monstre", "Monster");
+			Add("art_c_source", "Notes", "Ratings");
+			Add("art_c_current", "Artéfact actuel", "Current artifact");
+			Add("art_c_owner", "porté actuellement", "currently worn");
+			Add("art_c_upgrade", "amélioration", "upgrade");
+			Add("art_no_candidate", "Aucun monstre noté ne peut porter cet artéfact.", "No rated monster can wear this artifact.");
+			Add("art_notes_search", "Rechercher un monstre ou une famille", "Search a monster or a family");
+			Add("art_pref", "Stat plate préférée", "Preferred flat stat");
+			Add("art_arch", "Archétype", "Archetype");
+			Add("art_reset", "Revenir aux notes par défaut", "Back to default ratings");
+			Add("art_notes_legend", "Note de chaque sous-stat : 3 = 1 point par jet moyen, 2 = 0,5, 1 = 0,25, 0 = rien. Malus de −2 si la stat plate n'est pas préférée. Enregistré automatiquement.", "Rating of each sub-stat: 3 = 1 point per average roll, 2 = 0.5, 1 = 0.25, 0 = nothing. −2 penalty if the flat stat is not preferred. Saved automatically.");
+			Add("art_effect", "Sous-stat", "Sub-stat");
+			Add("art_note", "Note", "Rating");
+			Add("art_pref_none", "Aucune (malus partout)", "None (penalty on all)");
+			Add("art_pref_any", "Toutes", "Any");
+			Add("art_src_none", "sans notes", "no ratings");
+			Add("art_reapp_title", "Réévaluation d'artéfact", "Artifact reappraisal");
+			Add("art_take_new", "PRENDRE LE NOUVEAU", "TAKE THE NEW ONE");
+			Add("art_keep_current", "GARDER L’ACTUEL", "KEEP THE CURRENT ONE");
+			Add("art_before", "ACTUEL", "CURRENT");
+			Add("art_after", "NOUVEAU", "NEW");
+			Add("art_reapp_best", "Meilleur monstre : {0}", "Best monster: {0}");
+			Add("art_reapp_worn", "Porté par {0} : {1}", "Worn by {0}: {1}");
+			Add("art_reapp_status", "Comparaison de réévaluation d'artéfact calculée", "Artifact reappraisal comparison computed");
+			Add("art_sold_mistake_one", "Cet artéfact était en Keep.", "This artifact was Keep.");
+			Add("art_sold_mistake_many", "{0} artéfacts étaient en Keep.", "{0} artifacts were Keep.");
+			Add("art_src_meta", "méta RTA", "RTA meta");
+			Add("art_src_user", "perso", "custom");
+			Add("art_source", "notes : {0}", "ratings: {0}");
+			Add("art_col_slot", "Niv. / Monstre", "Lvl / Monster");
+			Add("art_f_all_types", "Tous les types", "All types");
+			Add("art_f_all_kinds", "Tous élém./archét.", "All elem./archet.");
+			Add("art_f_all_mains", "Toutes stats princ.", "All main stats");
+			Add("art_counters", "TOTAL  {0}    KEEP  {1}    SELL  {2}    AFFICHÉS  {3}", "TOTAL  {0}    KEEP  {1}    SELL  {2}    SHOWN  {3}");
+			Add("art_conv_tip", "Convertir {0} en {1} : Potential Value {2}{3}", "Convert {0} into {1}: Potential Value {2}{3}");
+			Add("art_conv_stock", " — pierre de conversion en stock", " — conversion stone in stock");
+			Add("art_col_game", "Stats en jeu", "In-game stats");
+			Add("art_src_game", "stats en jeu", "in-game stats");
+			Add("art_game_hint", "Pas encore de stats en jeu : ouvre ce monstre dans le jeu → Stats → Artéfacts (SWEX actif), elles remplaceront l'Excel / la méta RTA.", "No in-game stats yet: open this monster in game → Stats → Artifacts (SWEX running); they will replace Excel / RTA meta.");
+			Add("art_game_have", "Notes tirées des stats en jeu (relevées le {0}).", "Ratings taken from in-game stats (read on {0}).");
+			Add("art_game_saved", "Stats en jeu d'artéfacts enregistrées pour ce monstre.", "In-game artifact stats saved for this monster.");
+			Add("art_live_updated", "Artéfacts mis à jour en direct.", "Artifacts updated live.");
+			Add("art_scan_done", "Stats en jeu retrouvées dans le log SWEX : {0} monstre(s).", "In-game stats found in the SWEX log: {0} monster(s).");
 			Add("elem_all", "Tous", "All");
-			Add("skill5_info", "Nourriture : doublons 5★ du même monstre (même élément) dans le stockage, et Devilmon (utilisables sur n'importe quel monstre, comptés une seule fois).", "Fodder: 5★ duplicates of the same monster (same element) in storage, and Devilmon (usable on any monster, counted only once).");
+			Add("skill5_info", "Nourriture : doublons 5★ du même monstre (même élément) dans le stockage, et diablemons (utilisables sur n'importe quel monstre, comptés une seule fois).", "Fodder: 5★ duplicates of the same monster (same element) in storage, and Devilmon (usable on any monster, counted only once).");
 			Add("rta", "RTA  PICK / BAN", "RTA  PICK / BAN");
 			Add("codes", "CODES SW", "SW CODES");
 			Add("codes_title", "Codes actifs", "Active codes");
@@ -117,8 +236,8 @@ namespace RuneManagerModern
 			Add("filter_decks", "Decks seulement", "Decks only");
 			Add("col_rune", "Rune / Slot", "Rune / Slot");
 			Add("col_main", "Stat principale", "Main stat");
-			Add("col_innate", "Innate", "Innate");
-			Add("col_innate_val", "Valeur innate", "Innate value");
+			Add("col_innate", "Innée", "Innate");
+			Add("col_innate_val", "Valeur innée", "Innate value");
 			Add("col_stat1", "Stat 1", "Stat 1");
 			Add("col_stat2", "Stat 2", "Stat 2");
 			Add("col_stat3", "Stat 3", "Stat 3");
@@ -128,7 +247,7 @@ namespace RuneManagerModern
 			Add("col_gem", "Gemme conseillée", "Suggested gem");
 			Add("col_preset", "Meilleur preset", "Best preset");
 			Add("col_game", "Jeu", "Game");
-			Add("game_spot", "Liste {0}  Col {1}", "Row {0}  Col {1}");
+			Add("game_spot", "Ligne {0}  Col {1}", "Row {0}  Col {1}");
 			Add("col_refine_pot", "Potential moyen attendu", "Expected average potential");
 			Add("col_refine_gain", "Gain moyen attendu", "Expected average gain");
 			Add("col_refine_preset", "Meilleur preset attendu", "Expected best preset");
@@ -136,7 +255,7 @@ namespace RuneManagerModern
 			Add("status_upgrade", "Runes +12 améliorables avec le stock disponible", "+12 runes upgradable with current stock");
 			Add("status_refinement", "Runes raffinables — slot/set le plus faible en SPD d'abord, pire Potential Value en premier", "Refinable runes — weakest SPD set/slot first, lowest Potential Value first");
 			Add("status_obtained", "{0} runes — Tri Obtained", "{0} runes — Obtained sort");
-			Add("status_reeval", "{0} runes Reeval — slot/set le plus faible en SPD d'abord, pire Potential Value en premier (max 10)", "{0} Reeval runes — weakest SPD set/slot first, lowest Potential Value first (max 10)");
+			Add("status_reeval", "{0} runes Reeval — slot/set le plus faible en SPD d'abord, pire Potential Value en premier (max 10)", "{0} reappraisal runes — weakest SPD set/slot first, lowest Potential Value first (max 10)");
 			Add("status_json_watch", "Surveillance JSON active", "JSON watch active");
 			Add("status_json_watch_fail", "Surveillance JSON indisponible : {0}", "JSON watch unavailable: {0}");
 			Add("status_swex_on", "Mise à jour SWEX active • {0}", "SWEX live update on • {0}");
@@ -155,7 +274,7 @@ namespace RuneManagerModern
 			Add("status_reapp_live", "Pierres de réévaluation synchronisées en temps réel", "Reappraisal stones synced live");
 			Add("status_refine_live", "Pierres de raffinage synchronisées en temps réel", "Refinement stones synced live");
 			Add("counters", "TOTAL  {0}    KEEP  {1}    PWR UP  {2}    SELL  {3}    AFFICHÉES  {4}", "TOTAL  {0}    KEEP  {1}    PWR UP  {2}    SELL  {3}    SHOWN  {4}");
-			Add("counters_reeval", "TOTAL  {0}    REEVAL  {1}    NORMALES  {2}    ANTIQUES  {3}    AFFICHÉES  {4}", "TOTAL  {0}    REEVAL  {1}    NORMAL  {2}    ANCIENT  {3}    SHOWN  {4}");
+			Add("counters_reeval", "TOTAL  {0}    REEVAL  {1}    NORMALES  {2}    ANTIQUES  {3}    AFFICHÉES  {4}", "TOTAL  {0}    REAPP  {1}    NORMAL  {2}    ANCIENT  {3}    SHOWN  {4}");
 			Add("seuil_fixe", "SEUIL FIXE  •  {0}", "FIXED THRESHOLD  •  {0}");
 			Add("seuil_dyn", "SEUIL DYNAMIQUE  {0}  •  {1}", "DYNAMIC THRESHOLD  {0}  •  {1}");
 			Add("eco_mana", "  •  ECO MANA", "  •  MANA SAVE");
@@ -169,8 +288,8 @@ namespace RuneManagerModern
 			Add("tip_reapp_n", "Pierres de réévaluation normales", "Normal reappraisal stones");
 			Add("tip_reapp_a", "Pierres de réévaluation antiques", "Ancient reappraisal stones");
 			Add("tip_refine", "Pierres de raffinage", "Refinement stones");
-			Add("quality_legend", "Legendaire", "Legendary");
-			Add("quality_hero", "Heroique", "Hero");
+			Add("quality_legend", "Légendaire", "Legend");
+			Add("quality_hero", "Héroïque", "Hero");
 			Add("quality_rare", "Rare", "Rare");
 			Add("quality_magic", "Magique", "Magic");
 			Add("rune_normal", "Normale", "Normal");
@@ -313,10 +432,10 @@ namespace RuneManagerModern
 			Add("rta_pool_col_sets", "Sets proposés (SWLens)", "Suggested sets (SWLens)");
 			Add("rta_pool_col_prio", "Priorités SWLens", "SWLens priorities");
 			Add("rta_pool_col_slot", "Slot 2/4/6 SWLens", "Slot 2/4/6 SWLens");
-			Add("rta_pool_col_ae_main", "Artefact Élém. — Stat ppale", "Elem. artifact — Main");
-			Add("rta_pool_col_ae_sub", "Artefact Élém. — Sub stats", "Elem. artifact — Sub stats");
-			Add("rta_pool_col_at_main", "Artefact Type — Stat ppale", "Type artifact — Main");
-			Add("rta_pool_col_at_sub", "Artefact Type — Sub stats", "Type artifact — Sub stats");
+			Add("rta_pool_col_ae_main", "Artéfact Attribut — Stat princ.", "Attribute artifact — Main");
+			Add("rta_pool_col_ae_sub", "Artéfact Attribut — Sous-stats", "Attribute artifact — Substats");
+			Add("rta_pool_col_at_main", "Artéfact Type — Stat princ.", "Type artifact — Main");
+			Add("rta_pool_col_at_sub", "Artéfact Type — Sous-stats", "Type artifact — Substats");
 			Add("rta_pool_col_caps", "Plafonds", "Caps");
 			Add("crash", "Une erreur a été interceptée. Le détail a été enregistré dans le journal de l'application.\r\n\r\n{0}", "An error was caught. Details were saved to the app log.\r\n\r\n{0}");
 			Add("save_settings_fail", "Sauvegarde des paramètres impossible : {0}", "Could not save settings: {0}");
@@ -340,7 +459,7 @@ namespace RuneManagerModern
 			Add("live_new_rune_one", "{0} nouvelle rune ajoutée", "{0} new rune added");
 			Add("live_new_rune_many", "{0} nouvelles runes ajoutées", "{0} new runes added");
 			Add("gem_max", "Gemme max", "Max gem");
-			Add("quality_violet", "Violette", "Hero");
+			Add("quality_violet", "Héroïque", "Hero");
 			Add("water", "Eau", "Water");
 			Add("fire", "Feu", "Fire");
 			Add("wind", "Vent", "Wind");
@@ -413,7 +532,7 @@ namespace RuneManagerModern
 			Add("explain_stat", "{0} : {1} / {2} × poids effectif {3} = {4}", "{0}: {1} / {2} × effective weight {3} = {4}");
 			Add("explain_gemgain", "Gain gemmage théorique : +{0}", "Theoretical gem gain: +{0}");
 			Add("explain_gemgain_to", "Gain gemmage théorique ({0} → {1} {2}) : +{3}", "Theoretical gem gain ({0} → {1} {2}): +{3}");
-			Add("explain_main", "Principale : ×{0} (préférée=1, accepted=facteur) ; points (déjà avec gemme) = {1}", "Main: ×{0} (preferred=1, accepted=factor); points (gem included) = {1}");
+			Add("explain_main", "Principale : ×{0} (préférée = 1, acceptée = facteur) ; points (gemme comprise) = {1}", "Main: ×{0} (preferred=1, accepted=factor); points (gem included) = {1}");
 			Add("explain_formula", "Score formule : 10 × (points / 11)^1,15 × set {0} × preset {1} × main {2}", "Score formula: 10 × (points / 11)^1.15 × set {0} × preset {1} × main {2}");
 			Add("explain_raw", "Score formule {0} (gemme déjà dedans) + bonus stock {1} = {2}", "Formula score {0} (gem already included) + stock bonus {1} = {2}");
 			Add("explain_stock", "Bonus stock : les 10 meilleures runes +12 du set sur ce slot gardent +1 ; au-delà (11e…) le bonus tombe. Compte par set, pas par preset.", "Stock bonus: the top 10 +12 runes of this set on this slot keep +1; extras (11th+) lose it. Counted by set, not by preset.");
@@ -512,8 +631,8 @@ namespace RuneManagerModern
 			Add("spd_info", "1 ligne par set+slot (meilleure rune du slot) — slots 1, 3, 4, 5, 6. SPD de base hors meule, SPD + meules = base + grind.", "1 row per set+slot (best rune on that slot) — slots 1, 3, 4, 5, 6. Base SPD without grind, SPD + grind = base + grindstone.");
 			Add("spd_base", "SPD de base", "Base SPD");
 			Add("spd_grind", "SPD + meules", "SPD + grind");
-			Add("spd_reco", "Cible refinement recommandée : {0} Slot {1} — {2}★ +{3} — {4}", "Recommended refinement target: {0} Slot {1} — {2}★ +{3} — {4}");
-			Add("spd_noreco", "Aucune cible de refinement valable trouvée (legendaire + SPD réel + hors top 10%).", "No valid refinement target found (legendary + real SPD + outside top 10%).");
+			Add("spd_reco", "Cible de raffinage recommandée : {0} Slot {1} — {2}★ +{3} — {4}", "Recommended refinement target: {0} Slot {1} — {2}★ +{3} — {4}");
+			Add("spd_noreco", "Aucune cible de raffinage valable trouvée (légendaire + SPD réel + hors top 10 %).", "No valid refinement target found (legend + real SPD + outside top 10%).");
 			Add("spd_subs", "Sous-stats de la meilleure rune", "Best rune substats");
 			Add("spd_none", "Aucune rune éligible sur ce slot", "No eligible rune on this slot");
 			Add("spd_improved_title", "Records SPD améliorés", "Improved SPD records");
@@ -551,12 +670,12 @@ namespace RuneManagerModern
 			Add("seuil_export_ok", "Seuil exporté.", "Threshold exported.");
 			Add("seuil_import_bad", "Fichier de seuil invalide.", "Invalid threshold file.");
 			Add("seuil_import_ok", "Seuil chargé. Applique pour le garder.", "Threshold loaded. Apply to keep it.");
-			Add("pvp", "SIEGE/ARENE TEAMS", "SIEGE/ARENA TEAMS");
-			Add("pvp_title", "Équipes Arène et Siège", "Arena and Siege teams");
+			Add("pvp", "OCCUPATION/ARÈNE", "SIEGE/ARENA TEAMS");
+			Add("pvp_title", "Équipes Arène et Combats d'occupation", "Arena and Siege Battle teams");
 			Add("pvp_head", "Classées comme sur SWLens. Seules les équipes que tu peux jouer.", "Ranked as on SWLens. Only teams you can field.");
 			Add("pvp_arena", "Arène", "Arena");
-			Add("pvp_siege", "Siège", "Siege");
-			Add("pvp_siege4", "Siège 4★", "Siege 4★");
+			Add("pvp_siege", "Combats d'occupation", "Siege Battle");
+			Add("pvp_siege4", "Combats d'occupation 4★", "Siege Battle 4★");
 			Add("pvp_atk", "Attaque", "Attack");
 			Add("pvp_def", "Défense", "Defense");
 			Add("pvp_count", "{0} équipes", "{0} teams");
@@ -564,9 +683,9 @@ namespace RuneManagerModern
 			Add("pvp_missing", "Fichier d'équipes introuvable.", "Team file not found.");
 			Add("pvp_rank", "#{0}", "#{0}");
 			Add("cairos", "CAIROS TEAMS", "CAIROS TEAMS");
-			Add("cairos_title", "Équipes Cairos", "Cairos teams");
-			Add("cairos_giants", "Fort des Géants B12", "Giants Keep B12");
-			Add("cairos_dragons", "Tanière du Dragon B12", "Dragons Lair B12");
+			Add("cairos_title", "Équipes des Donjons de Cairos", "Cairos Dungeon teams");
+			Add("cairos_giants", "Castel du Géant B12", "Giant's Keep B12");
+			Add("cairos_dragons", "Tanière du Dragon B12", "Dragon's Lair B12");
 			Add("cairos_necro", "Nécropolis B12", "Necropolis B12");
 			Add("cairos_trending", "Tendance", "Trending");
 			Add("cairos_hot", "Populaire", "Hot");
@@ -590,6 +709,13 @@ namespace RuneManagerModern
 			Add("moy_rune", "Rune", "Rune");
 			Add("moy_reason", "Raison", "Reason");
 			Add("moy_score_col", "Score", "Score");
+			Add("tag_deck", "Deck", "Deck");
+			Add("tag_wb", "WB", "WB");
+			Add("tag_reeval", "Reapp", "Reapp");
+			Add("tag_spd", "SPD", "SPD");
+			Add("tag_flat46", "SPD 4/6", "SPD 4/6");
+			Add("tag_rule", "Règle", "Rule");
+			Add("tag_auto", "Auto {0}", "Auto {0}");
 			Add("moy_deck", "Dans une équipe de deck", "On a deck team");
 			Add("moy_wb", "World Boss", "World Boss");
 			Add("moy_reeval", "Réévaluation", "Reappraisal");
@@ -627,7 +753,7 @@ namespace RuneManagerModern
 			Add("tut_up_body", "Les +12 au-dessus du seuil qui peuvent encore monter avec une gemme ou une meule. Le badge les compte. Un clic droit masque une ligne. Ctrl+J sur une stat ouvre le stock de gemmes et de meules.", "+12 runes above the threshold that can still gain from a gem or a grind. The badge counts them. Right-click hides a row. Ctrl+J on a stat opens the gem and grind stock.");
 			Add("tut_reeval_title", "Tri réévaluation", "Reappraisal sort");
 			Add("tut_reeval_body", "Les runes à réévaluer. La pastille de gauche compte les pierres normales, celle de droite les pierres antiques.", "Runes to reappraise. The left badge counts normal stones, the right one ancient stones.");
-			Add("tut_ref_title", "Tri refinement", "Refinement sort");
+			Add("tut_ref_title", "Tri raffinage", "Refinement sort");
 			Add("tut_ref_body", "L'ordre conseillé pour dépenser les pierres de raffinage. La pastille compte ces pierres. Pour la vitesse, seuls Swift, Despair, Violent et Will sont suivis.", "The suggested order for spending refinement stones. The badge counts those stones. For speed, only Swift, Despair, Violent and Will are tracked.");
 			Add("tut_preset_title", "Preset", "Preset");
 			Add("tut_preset_body", "Les profils de stats. Chaque rune est notée pour le preset qui lui correspond le mieux.", "Stat profiles. Each rune is scored for the preset that fits it best.");
@@ -645,8 +771,8 @@ namespace RuneManagerModern
 			Add("tut_skill_body", "Les skill-up 4★ possibles avec tes monstres. Le badge compte ceux qui sont prêts. Un JSON doit être importé.", "4★ skill-ups you can do with your monsters. The badge counts the ones that are ready. A JSON must be imported.");
 			Add("tut_rta_title", "RTA pick / ban", "RTA pick / ban");
 			Add("tut_rta_body", "L'aide au draft, avec les monstres du compte. Le bouton indique aussi combien de profils sont enregistrés.", "Draft help, using the monsters on the account. The button also shows how many profiles are saved.");
-			Add("tut_pvp_title", "Siège et arène", "Siege and arena");
-			Add("tut_pvp_body", "Les équipes arène et siège, classées comme sur SWLens. Seules les équipes que tu peux jouer sont montrées.", "Arena and siege teams, ranked as on SWLens. Only teams you can field are shown.");
+			Add("tut_pvp_title", "Combats d'occupation et Arène", "Siege Battle and Arena");
+			Add("tut_pvp_body", "Les équipes Arène et Combats d'occupation, classées comme sur SWLens. Seules les équipes que tu peux jouer sont montrées.", "Arena and Siege Battle teams, ranked as on SWLens. Only teams you can field are shown.");
 			Add("tut_cairos_title", "Cairos", "Cairos");
 			Add("tut_cairos_body", "Les équipes Géant, Dragon et Nécro. Un monstre en rouge te manque. Avoir le monstre de base ne compte pas pour sa collab.", "Giants, Dragons and Necro teams. A monster in red is one you don't have. Owning the base monster does not count as the collab.");
 			Add("tut_codes_title", "Codes SW", "SW codes");
@@ -670,7 +796,7 @@ namespace RuneManagerModern
 			Add("tut_card_title", "Cartes ou liste", "Cards or list");
 			Add("tut_card_body", "Cartes affiche les runes en cartes. Liste revient au tableau. Le choix est gardé au prochain lancement.", "Cards shows the runes as cards. List goes back to the table. The choice is kept for the next launch.");
 			Add("tut_grid_title", "Le tableau", "The table");
-			Add("tut_grid_body", "Rune, stat principale, innate, quatre sous-stats, action, Potential Value, gemme conseillée et meilleur preset. Une ligne rouge est à vendre. Le vert est à garder ou à monter.", "Rune, main stat, innate, four substats, action, Potential Value, suggested gem and best preset. A red row is for sale. Green is keep or power up.");
+			Add("tut_grid_body", "Rune, stat principale, innée, quatre sous-stats, action, Potential Value, gemme conseillée et meilleur preset. Une ligne rouge est à vendre. Le vert est à garder ou à monter.", "Rune, main stat, innate, four substats, action, Potential Value, suggested gem and best preset. A red row is for sale. Green is keep or power up.");
 			Add("tut_pay_title", "PayPal", "PayPal");
 			Add("tut_pay_body", "Ouvre le lien pour soutenir le projet.", "Opens the link to support the project.");
 			Add("tut_disc_title", "Discord", "Discord");
@@ -691,6 +817,24 @@ namespace RuneManagerModern
 		{
 			Fr[key] = fr;
 			EnMap[key] = en;
+		}
+
+		public static string L(string fr, string en)
+		{
+			return En ? en : fr;
+		}
+
+		public static string FrElement(string fr)
+		{
+			switch (fr)
+			{
+			case "Eau": return T("water");
+			case "Feu": return T("fire");
+			case "Vent": return T("wind");
+			case "Lumière": return T("light");
+			case "Ténèbres": return T("dark");
+			default: return fr;
+			}
 		}
 
 		public static string T(string key)

@@ -23,8 +23,13 @@ try {
   $src+='rune_manager_app\NavStyle.cs'
   $src+='rune_manager_app\SkillUp5.cs'
   $src+='rune_manager_app\ElementFilter.cs'
+  $src+='rune_manager_app\ArtifactEngine.cs'
+  $src+='rune_manager_app\ArtifactUI.cs'
+  $src+='rune_manager_app\ArtifactCardBoard.cs'
   $refs+=Get-ChildItem 'rune_manager_app\assets\runes\detailed-v1' -Filter 'glyph-*.png'|ForEach-Object {'/resource:'+$_.FullName+',RuneArt.'+$_.Name}
   $refs+=Get-ChildItem 'rune_manager_app\assets\elements' -Filter '*.png'|ForEach-Object {'/resource:'+$_.FullName+',ElementIcon.'+$_.Name}
+  $refs+='/resource:'+(Resolve-Path 'rune_manager_app\assets\artifacts\artifact-data.json').Path+',ArtifactData.json'
+  $refs+=Get-ChildItem 'rune_manager_app\assets\artifacts\icons' -Filter '*.png'|ForEach-Object {'/resource:'+$_.FullName+',ArtifactIcon.'+$_.Name}
   $flavor=if($Stable){@('/define:WORLD_BOSS_STABLE','/out:outputs\Rune_Manager_Principal_Update.exe')}else{@('/out:outputs\Rune_Manager_Modern_Core_Test.exe')}
   # Icone embarquee dans l'exe (barre des taches / raccourci / explorateur avant meme
   # le lancement). Sans /win32icon, seule l'icone de fenetre a l'execution (Icon=LoadAppIcon())

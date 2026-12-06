@@ -10,14 +10,19 @@ namespace RuneManagerModern {
   // pastille arrondie, icone officielle de l'element (SWARFARM, embarquee dans l'exe :
   // ressources ElementIcon.<element>.png), nom et nombre de monstres.
   sealed class ElementFilterBar : Control {
-    public static readonly string[] Keys = { null, "fire", "water", "wind", "light", "dark" };
+    public static readonly string[] ElementKeys = { null, "fire", "water", "wind", "light", "dark" };
+    // Pastilles personnalisables (artefacts : archetype, rarete, stat principale...) ; null = "Tous".
+    public string[] Keys = ElementKeys;
+    public Func<string,Image> IconOf = Icon;
+    public Func<string,Color> ColorFor = ColorOf;
+    public bool ShowCounts = true;
     public string Selected;                       // null = tous
     public event EventHandler SelectedChanged;
     readonly Dictionary<string,int> counts = new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);
     readonly List<Rectangle> chips = new List<Rectangle>();
     int hot = -1;
     static readonly Dictionary<string,Image> icons = new Dictionary<string,Image>(StringComparer.OrdinalIgnoreCase);
-    static Image Icon(string element) {
+    public static Image Icon(string element) {
       Image img;
       if (icons.TryGetValue(element, out img)) return img;
       try {
@@ -53,12 +58,21 @@ namespace RuneManagerModern {
     }
     int CountOf(string key) { int n; return counts.TryGetValue(key ?? "", out n) ? n : 0; }
 
+    // Largeur necessaire pour toutes les pastilles (pour les placer dans une rangee).
+    public int PreferredChipsWidth() {
+      int x = 0;
+      foreach (var k in Keys) {
+        string text = Label(k) + (ShowCounts ? "  " + Math.Max(CountOf(k), 999) : "");
+        x += TextRenderer.MeasureText(text, Font).Width + (k == null || IconOf(k) == null ? 22 : 44) + 6;
+      }
+      return x + 2;
+    }
     void LayoutChips(Graphics g) {
       chips.Clear();
       int x = 0;
       foreach (var k in Keys) {
-        string text = Label(k) + "  " + CountOf(k);
-        int w = TextRenderer.MeasureText(g, text, Font).Width + (k == null ? 22 : 44);
+        string text = Label(k) + (ShowCounts ? "  " + CountOf(k) : "");
+        int w = TextRenderer.MeasureText(g, text, Font).Width + (k == null || IconOf(k) == null ? 22 : 44);
         chips.Add(new Rectangle(x, 1, w, Height - 3));
         x += w + 6;
       }
@@ -71,15 +85,15 @@ namespace RuneManagerModern {
         string k = Keys[i]; var r = chips[i];
         bool sel = string.Equals(k, Selected, StringComparison.OrdinalIgnoreCase);
         int n = CountOf(k);
-        bool empty = k != null && n == 0;
-        Color c = ColorOf(k);
+        bool empty = ShowCounts && k != null && n == 0;
+        Color c = ColorFor(k);
         Color fill = sel ? Color.FromArgb(70, c) : i == hot ? Color.FromArgb(28, 42, 60) : Color.FromArgb(16, 26, 40);
         Theme.Fill(g, r, r.Height / 2, fill);
         Theme.Stroke(g, r, r.Height / 2, sel ? c : Color.FromArgb(empty ? 30 : 48, 64, 84), sel ? 1.6f : 1f);
         int tx = r.X + 12;
         if (k != null) {
           int d = 20, cy = r.Y + r.Height / 2;
-          var img = Icon(k);
+          var img = IconOf(k);
           if (img != null) {
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
             var dest = new Rectangle(tx - 4, cy - d / 2, d, d);
@@ -90,15 +104,13 @@ namespace RuneManagerModern {
                 g.DrawImage(img, dest, 0, 0, img.Width, img.Height, GraphicsUnit.Pixel, ia);
               }
             } else g.DrawImage(img, dest);
-          } else {
-            using (var dot = new SolidBrush(empty ? Color.FromArgb(90, c) : c)) g.FillEllipse(dot, tx, cy - 5, 10, 10);
+            tx += d + 2;
           }
-          tx += d + 2;
         }
         Color tc = sel ? Color.White : empty ? Color.FromArgb(95, 108, 124) : Color.FromArgb(205, 215, 228);
         TextRenderer.DrawText(g, Label(k), Font, new Point(tx, r.Y + (r.Height - Font.Height) / 2), tc, TextFormatFlags.NoPrefix);
         int lw = TextRenderer.MeasureText(g, Label(k), Font, Size.Empty, TextFormatFlags.NoPrefix).Width;
-        TextRenderer.DrawText(g, n.ToString(), Font, new Point(tx + lw + 2, r.Y + (r.Height - Font.Height) / 2), sel ? Color.White : k == null ? Color.FromArgb(20, 184, 210) : empty ? Color.FromArgb(95, 108, 124) : c, TextFormatFlags.NoPrefix);
+        if (ShowCounts) TextRenderer.DrawText(g, n.ToString(), Font, new Point(tx + lw + 2, r.Y + (r.Height - Font.Height) / 2), sel ? Color.White : k == null ? Color.FromArgb(20, 184, 210) : empty ? Color.FromArgb(95, 108, 124) : c, TextFormatFlags.NoPrefix);
       }
     }
     int HitTest(Point p) { for (int i = 0; i < chips.Count; i++) if (chips[i].Contains(p)) return i; return -1; }

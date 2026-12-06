@@ -7,6 +7,7 @@ using System.Windows.Forms;
 namespace RuneManagerModernLauncher {
   static class Program {
     [STAThread]
+    static string L(string fr,string en){return System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName=="fr"?fr:en;}
     static void Main(string[] args) {
       try {
         string root=ExeDirectory();
@@ -17,7 +18,7 @@ namespace RuneManagerModernLauncher {
         if(args.Length>0)start.Arguments=string.Join(" ",args.Select(Quote).ToArray());
         Process.Start(start);
       } catch(Exception ex) {
-        MessageBox.Show("Rune Manager ne peut pas démarrer :\r\n"+ex.Message,"Rune Manager",MessageBoxButtons.OK,MessageBoxIcon.Error);
+        MessageBox.Show(L("Rune Manager ne peut pas démarrer :\r\n","Rune Manager cannot start:\r\n")+ex.Message,"Rune Manager",MessageBoxButtons.OK,MessageBoxIcon.Error);
       }
     }
     static string ExeDirectory(){
@@ -63,7 +64,7 @@ namespace RuneManagerModernLauncher {
     }
     static string MissingCoreMessage(string root){
       string expected=Path.Combine(root,"Donnees","Rune_Manager_Modern_Core.exe");
-      return "Le petit exe ne trouve pas le moteur, alors que tu peux lancer Core.exe à la main.\r\n\r\nCherché depuis :\r\n"+root+"\r\n\r\nFichier attendu :\r\n"+expected+"\r\n\r\nEn attendant : ouvre Donnees et lance Rune_Manager_Modern_Core.exe.\r\nSinon place Rune_Manager_Modern.exe à côté du dossier Donnees (pas dedans, pas tout seul sur le Bureau).";
+      return L("Le petit exe ne trouve pas le moteur, alors que tu peux lancer Core.exe à la main.\r\n\r\nCherché depuis :\r\n","The small exe cannot find the engine, even though you can start Core.exe by hand.\r\n\r\nSearched from:\r\n")+root+L("\r\n\r\nFichier attendu :\r\n","\r\n\r\nExpected file:\r\n")+expected+L("\r\n\r\nEn attendant : ouvre Donnees et lance Rune_Manager_Modern_Core.exe.\r\nSinon place Rune_Manager_Modern.exe à côté du dossier Donnees (pas dedans, pas tout seul sur le Bureau).","\r\n\r\nMeanwhile: open Donnees and start Rune_Manager_Modern_Core.exe.\r\nOr put Rune_Manager_Modern.exe next to the Donnees folder (not inside it, not alone on the Desktop).");
     }
     static string Quote(string value){return "\""+(value??"").Replace("\"","\\\"")+"\"";}
   }

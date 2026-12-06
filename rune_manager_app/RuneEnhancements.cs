@@ -142,10 +142,23 @@ namespace RuneManagerModern {
     int detailRow=-1,detailColumn=-1;
     void RefreshWorldBossSaleProtection(){
       var plan=worldBossLatest??saleProtectionPlan;if(plan==null)plan=saleProtectionPlan=LoadWorldBossPlan();
-      RuneEngine.ProtectedWorldBossRuneIds.Clear();if(plan==null)return;
-      foreach(var row in plan.Rows.Where(x=>x.Team>=1&&x.Team<=3))foreach(long id in row.CurrentRuneIds)RuneEngine.ProtectedWorldBossRuneIds.Add(id);
-      var owners=new HashSet<long>(plan.Rows.Where(x=>x.Team>=1&&x.Team<=3).Select(x=>x.UnitId));foreach(var rune in all)if(rune.Equipped&&owners.Contains(rune.EquippedUnitId))RuneEngine.ProtectedWorldBossRuneIds.Add(rune.Id);
-      RuneEngine.ApplyRetentionRules(all);
+      RuneEngine.ProtectedWorldBossRuneIds.Clear();ArtifactEngine.WorldBossUnitIds.Clear();ArtifactEngine.WorldBossArtifactIds.Clear();
+      // runes + artefacts : auto-keep des monstres des 3 dernieres attaques World Boss vues dans le log (BattleWorldBossStart_v2,
+      // gardees dans liveSavedEvents + worldboss-order-events.jsonl) ; a defaut, les equipes 1 a 3 du plan
+      bool fromLog=ArtifactEngine.SetWorldBossFromEvents(liveSavedEvents);
+      if(!fromLog&&plan==null)return;
+      HashSet<long> owners;
+      if(fromLog){
+        // runes : comme les artefacts, celles portees par les monstres des 3 dernieres attaques du log
+        owners=new HashSet<long>(ArtifactEngine.WorldBossUnitIds);
+      }else{
+        // pas encore d'attaque vue dans le log : equipes 1 a 3 du plan
+        var rows=plan.Rows.Where(x=>x.Team>=1&&x.Team<=3).ToList();
+        foreach(var row in rows){if(row.UnitId>0)ArtifactEngine.WorldBossUnitIds.Add(row.UnitId);foreach(long id in row.CurrentArtifactIds)ArtifactEngine.WorldBossArtifactIds.Add(id);foreach(long id in row.CurrentRuneIds)RuneEngine.ProtectedWorldBossRuneIds.Add(id);}
+        owners=new HashSet<long>(rows.Select(x=>x.UnitId));
+      }
+      if(all!=null)foreach(var rune in all)if(rune.Equipped&&owners.Contains(rune.EquippedUnitId))RuneEngine.ProtectedWorldBossRuneIds.Add(rune.Id);
+      if(all!=null)RuneEngine.ApplyRetentionRules(all);
     }
     string PresetFactorsPath {get{return Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"preset-factors.tsv");}}
     string ScoreRulesPath {get{return Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"score-rules.tsv");}}
@@ -476,17 +489,17 @@ namespace RuneManagerModern {
     // supprimables librement.
     void ShowScoreRules(){using(var f=CreateScoreRulesWindow())f.ShowDialog(this);}
     Form CreateScoreRulesWindow(){
-      var f=new Form{Text="Règles • bonus/malus pur sur le score final",Icon=Icon,BackColor=Color.Black,ForeColor=Color.White,Size=new Size(1100,520),StartPosition=FormStartPosition.CenterParent};
+      var f=new Form{Text=Loc.L("Règles • bonus/malus pur sur le score final","Rules • pure bonus/malus on the final score"),Icon=Icon,BackColor=Color.Black,ForeColor=Color.White,Size=new Size(1100,520),StartPosition=FormStartPosition.CenterParent};
       var g=new BufferedGrid{Dock=DockStyle.Fill,AllowUserToAddRows=false,RowHeadersVisible=false,BackgroundColor=Color.Black,AutoGenerateColumns=false};
       g.DefaultCellStyle=new DataGridViewCellStyle{BackColor=Color.Black,ForeColor=Color.White,SelectionBackColor=Color.FromArgb(35,35,70),SelectionForeColor=Color.White};g.EnableHeadersVisualStyles=false;g.ColumnHeadersDefaultCellStyle=new DataGridViewCellStyle{BackColor=Color.Black,ForeColor=Color.White};
-      g.Columns.Add(new DataGridViewTextBoxColumn{HeaderText="Nom",Width=220});
-      g.Columns.Add(new DataGridViewTextBoxColumn{HeaderText="Sets (vide = tous)",Width=220});
-      g.Columns.Add(new DataGridViewTextBoxColumn{HeaderText="Slots (vide = tous)",Width=160,ReadOnly=true});
+      g.Columns.Add(new DataGridViewTextBoxColumn{HeaderText=Loc.L("Nom","Name"),Width=220});
+      g.Columns.Add(new DataGridViewTextBoxColumn{HeaderText=Loc.L("Sets (vide = tous)","Sets (empty = all)"),Width=220});
+      g.Columns.Add(new DataGridViewTextBoxColumn{HeaderText=Loc.L("Slots (vide = tous)","Slots (empty = all)"),Width=160,ReadOnly=true});
       var statCol=new DataGridViewComboBoxColumn{HeaderText="Stat",Width=75};statCol.Items.AddRange("HP%","Atk%","Def%","Spd","Res%","Acc%","CtR%","CtD%","HP+","Atk+","Def+");g.Columns.Add(statCol);
-      g.Columns.Add(new DataGridViewTextBoxColumn{HeaderText="Seuil (≥)",Width=75});
+      g.Columns.Add(new DataGridViewTextBoxColumn{HeaderText=Loc.L("Seuil (≥)","Threshold (≥)"),Width=75});
       g.Columns.Add(new DataGridViewTextBoxColumn{HeaderText="Bonus score",Width=85});
       g.Columns.Add(new DataGridViewTextBoxColumn{HeaderText="Type",Width=85,ReadOnly=true});
-      var delCol=new DataGridViewButtonColumn{HeaderText="",Text="Suppr",UseColumnTextForButtonValue=true,Width=65};g.Columns.Add(delCol);
+      var delCol=new DataGridViewButtonColumn{HeaderText="",Text=Loc.L("Suppr","Delete"),UseColumnTextForButtonValue=true,Width=65};g.Columns.Add(delCol);
       g.RowTemplate.Height=50;
       // Colonne "Sets" : au lieu du texte brut "Will,Despair,Violent,Swift", on dessine des
       // puces avec l'icone du set (meme rendu que les colonnes Preferes/Acceptables de la
@@ -518,7 +531,7 @@ namespace RuneManagerModern {
       Action<int> openSetsMenu=row=>{
         var cell=g.Rows[row].Cells[setsCol];
         var menu=new ContextMenuStrip{BackColor=Color.Black,ForeColor=Color.White,ShowCheckMargin=false,ShowImageMargin=true,Renderer=new PresetMenuRenderer(),Font=new Font("Segoe UI",10),ImageScalingSize=new Size(22,22)};
-        var allItem=new ToolStripMenuItem("— Tous les sets —"){ForeColor=Color.White,BackColor=Color.FromArgb(45,45,45)};
+        var allItem=new ToolStripMenuItem(Loc.L("— Tous les sets —","— All sets —")){ForeColor=Color.White,BackColor=Color.FromArgb(45,45,45)};
         allItem.Click+=(s,e)=>{cell.Value="";g.InvalidateRow(row);};
         menu.Items.Add(allItem);menu.Items.Add(new ToolStripSeparator());
         foreach(string setName0 in setNames){
@@ -551,7 +564,7 @@ namespace RuneManagerModern {
         e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
         int x=e.CellBounds.X+3,y=e.CellBounds.Y+3;
         string raw=Convert.ToString(e.Value);
-        string[] labels=string.IsNullOrEmpty(raw)?new[]{"Tous"}:raw.Split(',').Select(t=>t.Trim()).Where(t=>t.Length>0).Select(t=>"Slot "+t).ToArray();
+        string[] labels=string.IsNullOrEmpty(raw)?new[]{Loc.L("Tous","All")}:raw.Split(',').Select(t=>t.Trim()).Where(t=>t.Length>0).Select(t=>"Slot "+t).ToArray();
         foreach(string label in labels){
           int w=TextRenderer.MeasureText(label,g.Font).Width+16;
           if(x+w>e.CellBounds.Right-4){x=e.CellBounds.X+3;y+=22;}
@@ -565,7 +578,7 @@ namespace RuneManagerModern {
       Action<int> openSlotsMenu=row=>{
         var cell=g.Rows[row].Cells[slotCol];
         var menu=new ContextMenuStrip{BackColor=Color.Black,ForeColor=Color.White,ShowCheckMargin=false,Renderer=new PresetMenuRenderer(),Font=new Font("Segoe UI",10)};
-        var allItem=new ToolStripMenuItem("— Tous les slots —"){ForeColor=Color.White,BackColor=Color.FromArgb(45,45,45)};
+        var allItem=new ToolStripMenuItem(Loc.L("— Tous les slots —","— All slots —")){ForeColor=Color.White,BackColor=Color.FromArgb(45,45,45)};
         allItem.Click+=(s,e)=>{cell.Value="";g.InvalidateRow(row);};
         menu.Items.Add(allItem);menu.Items.Add(new ToolStripSeparator());
         for(int slotNum=1;slotNum<=6;slotNum++){
@@ -589,35 +602,35 @@ namespace RuneManagerModern {
       g.KeyDown+=(s,e)=>{if((e.KeyCode==Keys.Space||e.KeyCode==Keys.Enter||e.KeyCode==Keys.F4)&&g.CurrentCell!=null&&g.CurrentCell.ColumnIndex==slotCol){openSlotsMenu(g.CurrentCell.RowIndex);e.Handled=true;e.SuppressKeyPress=true;}};
       Action<RuneEngine.ScoreRule> addRow=rule=>{
         int i=g.Rows.Add();var c=g.Rows[i].Cells;
-        c[0].Value=rule.Name;c[1].Value=string.Join(",",rule.Sets);c[2].Value=string.Join(",",rule.Slots);c[3].Value=rule.Stat;c[4].Value=rule.Threshold.ToString(CultureInfo.InvariantCulture);c[5].Value=rule.Bonus.ToString(CultureInfo.InvariantCulture);c[6].Value=rule.BuiltIn?"Système":"Perso";
+        c[0].Value=rule.Name;c[1].Value=string.Join(",",rule.Sets);c[2].Value=string.Join(",",rule.Slots);c[3].Value=rule.Stat;c[4].Value=rule.Threshold.ToString(CultureInfo.InvariantCulture);c[5].Value=rule.Bonus.ToString(CultureInfo.InvariantCulture);c[6].Value=rule.BuiltIn?Loc.L("Système","System"):"Perso";
         if(rule.BuiltIn)g.Rows[i].DefaultCellStyle=new DataGridViewCellStyle{BackColor=Color.FromArgb(35,35,70),SelectionBackColor=Color.FromArgb(45,45,90),SelectionForeColor=Color.White};
       };
       foreach(var rule in RuneEngine.ScoreRules)addRow(rule);
       g.CellContentClick+=(s,e)=>{
         if(e.RowIndex<0||e.ColumnIndex!=delCol.Index)return;
-        if(Convert.ToString(g.Rows[e.RowIndex].Cells[6].Value)=="Système"){status.Text="Règle système : modifiable, pas supprimable.";return;}
+        if(Convert.ToString(g.Rows[e.RowIndex].Cells[6].Value)==Loc.L("Système","System")){status.Text=Loc.L("Règle système : modifiable, pas supprimable.","System rule: editable, not deletable.");return;}
         g.Rows.RemoveAt(e.RowIndex);
       };
       g.CurrentCellDirtyStateChanged+=(s,e)=>{if(g.IsCurrentCellDirty)g.CommitEdit(DataGridViewDataErrorContexts.Commit);};
       var bar=new FlowLayoutPanel{Dock=DockStyle.Bottom,Height=62,BackColor=Color.Black,WrapContents=true,Padding=new Padding(8,10,8,8)};
-      var add=new Button{Text="AJOUTER UNE RÈGLE",AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,MinimumSize=new Size(160,36),Height=36,Margin=new Padding(4),BackColor=Color.Black,ForeColor=Color.White,FlatStyle=FlatStyle.Flat};
-      var save=new Button{Text="ENREGISTRER ET RECALCULER",AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,MinimumSize=new Size(200,36),Height=36,Margin=new Padding(4),BackColor=Color.Black,ForeColor=Color.White,FlatStyle=FlatStyle.Flat};
+      var add=new Button{Text=Loc.L("AJOUTER UNE RÈGLE","ADD A RULE"),AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,MinimumSize=new Size(160,36),Height=36,Margin=new Padding(4),BackColor=Color.Black,ForeColor=Color.White,FlatStyle=FlatStyle.Flat};
+      var save=new Button{Text=Loc.L("ENREGISTRER ET RECALCULER","SAVE AND RECALCULATE"),AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,MinimumSize=new Size(200,36),Height=36,Margin=new Padding(4),BackColor=Color.Black,ForeColor=Color.White,FlatStyle=FlatStyle.Flat};
       bar.Controls.Add(add);bar.Controls.Add(save);AttachWrapBar(bar);
-      add.Click+=(s,e)=>addRow(new RuneEngine.ScoreRule{Name="Nouvelle règle",Sets=new List<string>(),Slots=new List<int>(),Stat="Spd",Threshold=20,Bonus=.5,BuiltIn=false,Projected=false});
+      add.Click+=(s,e)=>addRow(new RuneEngine.ScoreRule{Name=Loc.L("Nouvelle règle","New rule"),Sets=new List<string>(),Slots=new List<int>(),Stat="Spd",Threshold=20,Bonus=.5,BuiltIn=false,Projected=false});
       save.Click+=(s,e)=>{
         g.EndEdit();
         var rules=new List<RuneEngine.ScoreRule>();
         foreach(DataGridViewRow row in g.Rows){
-          var c=row.Cells;bool builtIn=Convert.ToString(c[6].Value)=="Système";
+          var c=row.Cells;bool builtIn=Convert.ToString(c[6].Value)==Loc.L("Système","System");
           double threshold,bonus;if(!TryDouble(Convert.ToString(c[4].Value),out threshold))threshold=0;if(!TryDouble(Convert.ToString(c[5].Value),out bonus))bonus=0;
           string stat=Convert.ToString(c[3].Value);if(string.IsNullOrEmpty(stat))stat="Spd";
-          string name=Convert.ToString(c[0].Value);if(string.IsNullOrEmpty(name))name="Règle";
+          string name=Convert.ToString(c[0].Value);if(string.IsNullOrEmpty(name))name=Loc.L("Règle","Rule");
           var slots=(Convert.ToString(c[2].Value)??"").Split(',').Select(x=>x.Trim()).Where(x=>x.Length>0).Select(x=>{int v;return int.TryParse(x,out v)?v:0;}).Where(x=>x>=1&&x<=6).ToList();
           rules.Add(new RuneEngine.ScoreRule{Name=name,Sets=(Convert.ToString(c[1].Value)??"").Split(',').Select(x=>x.Trim()).Where(x=>x.Length>0).ToList(),Slots=slots,Stat=stat,Threshold=threshold,Bonus=bonus,BuiltIn=builtIn,Projected=builtIn&&string.Equals(stat,"Spd",StringComparison.OrdinalIgnoreCase)});
         }
         RuneEngine.ScoreRules=rules;
         File.WriteAllLines(ScoreRulesPath,rules.Select(r=>r.Name+"\t"+string.Join(",",r.Sets)+"\t"+r.Stat+"\t"+r.Threshold.ToString(CultureInfo.InvariantCulture)+"\t"+r.Bonus.ToString(CultureInfo.InvariantCulture)+"\t"+(r.BuiltIn?"1":"0")+"\t"+string.Join(",",r.Slots)));
-        ApplySettingsAndClose(f,"Règles enregistrées et scores recalculés.");
+        ApplySettingsAndClose(f,Loc.L("Règles enregistrées et scores recalculés.","Rules saved and scores recalculated."));
       };
       f.Controls.Add(g);f.Controls.Add(bar);bar.BringToFront();return f;
     }

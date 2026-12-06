@@ -118,7 +118,7 @@ public sealed class SkillUpGroup { public SkillUpMonster Target; public List<Ski
     public static string FormatGemRanks(Preset p){var bits=new string[PresetStatOrder.Length];for(int i=0;i<bits.Length;i++)bits[i]=GemRankOf(p,PresetStatOrder[i]).ToString(CultureInfo.InvariantCulture);return string.Join(",",bits);}
     public static double TokenWeight(double tokens){tokens=SnapTokens(tokens);if(tokens<=0)return 0;return tokens/(double)PresetTokenBudget;}
     public static readonly string[] PresetStatOrder={"HP%","Atk%","Def%","Spd","Res%","Acc%","CtR%","CtD%","HP+","Atk+","Def+"};
-    public static readonly List<Preset> Presets=CreatePresets(); public static readonly List<CraftStock> Stocks=new List<CraftStock>(); public static readonly HashSet<long> ProtectedWorldBossRuneIds=new HashSet<long>(); static readonly Dictionary<int,HashSet<long>> LiveDeckRuneIdsByType=new Dictionary<int,HashSet<long>>(); static readonly HashSet<long> LiveDeckUnitIds=new HashSet<long>(); static readonly string[] DeckUnitRoots=new[]{"deck_list","defense_deck_info","server_arena_defense_deck_info","raid_deck","guildsiege_defense_deck_unit_list","guildsiege_defense_deck_equip_list","worldboss_used_unit"};
+    public static readonly List<Preset> Presets=CreatePresets(); public static readonly List<CraftStock> Stocks=new List<CraftStock>(); public static readonly HashSet<long> ProtectedWorldBossRuneIds=new HashSet<long>(); static readonly Dictionary<int,HashSet<long>> LiveDeckRuneIdsByType=new Dictionary<int,HashSet<long>>(); internal static readonly HashSet<long> LiveDeckUnitIds=new HashSet<long>(); static readonly string[] DeckUnitRoots=new[]{"deck_list","defense_deck_info","server_arena_defense_deck_info","raid_deck","guildsiege_defense_deck_unit_list","guildsiege_defense_deck_equip_list","worldboss_used_unit"};
     public const int StockSlotTarget=10;
     public static readonly Dictionary<string,int[]> PresetSlotCounts=new Dictionary<string,int[]>(StringComparer.OrdinalIgnoreCase);
     // Top StockSlotTarget runes +12 by raw score keep +1 stock per set|slot.
@@ -167,7 +167,7 @@ public sealed class SkillUpGroup { public SkillUpMonster Target; public List<Ski
         .Where(s=>{string d;return SetDungeon.TryGetValue(s,out d)&&d.IndexOf("Craft",StringComparison.OrdinalIgnoreCase)<0;});
       var result=new List<FarmAdvice>();
       foreach(var set in sets){
-        string dungeon=SetDungeon[set];
+        string dungeon=SetDungeon[set];if(Loc.En)dungeon=dungeon.Replace("Castel du Géant","Giant's Keep").Replace("Tanière du Dragon","Dragon's Lair").Replace("Nécropolis","Necropolis").Replace("Craft / Boutique (pas dans GB/DB/NB)","Craft / Shop (not in GB/DB/NB)");
         for(int slot=1;slot<=6;slot++){
           int owned=all.Count(r=>!r.Ancient&&r.Slot==slot&&string.Equals(r.Set,set,StringComparison.OrdinalIgnoreCase));
           int manque=FarmRotationDepth-owned;
@@ -1499,15 +1499,24 @@ var stock=id>0?Stocks.FirstOrDefault(x=>x.Id==id):null;if(stock==null&&id==0)sto
       }
       return "";
     }
+    // Raison d'auto-keep a afficher dans la colonne Action ("" si la rune est gardee/montee par son seul potentiel).
+    public static string ActionTag(RuneRow r){
+      if(r==null||(r.Action!="Keep"&&r.Action!="Pwr up"))return "";
+      if(IsMandatoryProtected(r))return ForcedKeepReason(r);
+      if(r.Action=="Keep"&&r.Level>=12&&!EarnedKeep(r))return ForcedKeepReason(r);
+      return "";
+    }
     public static string ForcedKeepReason(RuneRow r){
       if(r==null)return "";
       if(ProtectedWorldBossRuneIds.Contains(r.Id))return "wb";
       string marker=r.Marker??"";
       if(marker.IndexOf("Deck",StringComparison.OrdinalIgnoreCase)>=0)return "deck";
       if(marker.IndexOf("Reeval",StringComparison.OrdinalIgnoreCase)>=0)return "reeval";
+      if(MatchesAutoReeval(r))return "reeval";   // regle auto-reeval (sans marqueur) : avant, tombait sur "rule"
       string auto=AutoKeepMatch(r);
       if(auto.Length>0)return auto;
       if(marker.IndexOf("rune spd",StringComparison.OrdinalIgnoreCase)>=0)return "spd";
+      if(PowerSpeed(r))return "spd";
       return "rule";
     }
     public static KeepScoreReport KeepScores(List<RuneRow> rows){

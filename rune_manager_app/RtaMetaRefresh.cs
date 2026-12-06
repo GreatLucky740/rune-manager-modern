@@ -227,9 +227,9 @@ namespace RuneManagerModern {
       var root=new Dictionary<string,object>{{"source",new Dictionary<string,object>{{"lucksack",lsOk?"api.swarena.gg":"season38.json"},{"swlens","supabase live"}}},{"season",localSeason},{"created",DateTime.UtcNow.ToString("o")},{"swlens_season_id",seasonId},{"monsters",pack}};
       File.WriteAllText(metaPath,Js.Serialize(root),Encoding.UTF8);
       RtaBuildOptimizer.RtaMetaBuilds.Reload(catalogPath);
-      return (lsOk?"Saison "+localSeason+" • ":"Snapshot local • ")+"SWLens saison "+seasonId+" • top "+pack.Count+" • "+withSets+" avec sets";
+      return (lsOk?Loc.L("Saison ","Season ")+localSeason+" • ":Loc.L("Snapshot local • ","Local snapshot • "))+Loc.L("SWLens saison ","SWLens season ")+seasonId+" • top "+pack.Count+" • "+withSets+Loc.L(" avec sets"," with sets");
       }catch{
-        return lsOk?"Saison "+localSeason+" • taux win / pick / ban mis à jour":"Saison "+localSeason+" • snapshot local";
+        return lsOk?Loc.L("Saison ","Season ")+localSeason+Loc.L(" • taux win / pick / ban mis à jour"," • win / pick / ban rates updated"):Loc.L("Saison ","Season ")+localSeason+Loc.L(" • snapshot local"," • local snapshot");
       }
     }
   }

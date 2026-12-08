@@ -300,7 +300,7 @@ namespace RuneManagerModern {
       else if (name == "Conv" && a.ConvSource == null && a.BestMonster != null) e.ToolTipText = Loc.T("art_conv_max_tip", a.BestMon);
       else if (name == "Conv" && a.ConvSource != null) e.ToolTipText = Loc.T("art_conv_tip", a.ConvSource.Text, ArtifactEngine.EffectName(a.ConvTarget) + " " + ArtifactEngine.Fmt(a.ConvMin) + "–" + ArtifactEngine.Fmt(a.ConvMax) + "% (" + Loc.T("art_conv_avg", ArtifactEngine.Fmt(a.ConvValue)) + ")", Num(a.ConvPotential), a.ConvInStock ? Loc.T("art_conv_stock") : "") + "\n" + Loc.T("art_conv_stone", Loc.T("quality_" + ArtifactRow.RankKey(a.ConvStoneRank)) + (a.ConvInStock ? "" : " — " + Loc.T("art_conv_nostock"))) + "\n" + Loc.T(a.ConvSure ? "art_conv_sure" : "art_conv_likely");
       else if (name.StartsWith("Sub")) { int i = name[3] - '1'; if (i < a.Subs.Count) e.ToolTipText = a.Subs[i].Text; }
-      else if (name == "Action" && a.Protect.Length > 0) e.ToolTipText = Loc.T(a.Protect == "deck" ? "art_keep_deck_tip" : "art_keep_wb_tip", a.EquippedOn);
+      else if (name == "Action" && a.Protect.Length > 0) e.ToolTipText = (a.Protect == "deck" && string.IsNullOrEmpty(a.EquippedOn) ? Loc.T("art_keep_deck_saved") : Loc.T(a.Protect == "deck" ? "art_keep_deck_tip" : "art_keep_wb_tip", a.EquippedOn));
     }
     void ArtCellPainting(object sender, DataGridViewCellPaintingEventArgs e) {
       if (e.RowIndex < 0 || e.ColumnIndex < 0) return;
@@ -503,7 +503,7 @@ namespace RuneManagerModern {
       artPendingMistake = null;
       var ids = new HashSet<long>(ArtifactLive.PendingSellIds); if (ids.Count == 0) return;
       if (string.IsNullOrWhiteSpace(currentFile) || !File.Exists(currentFile)) return;
-      if (!ArtifactEngine.HasState) ArtifactEngine.EnsureState(currentFile, CatalogPath);
+      if (ArtifactEngine.EnsureState(currentFile, CatalogPath)) artData = null;
       var res = artData ?? ArtifactEngine.Analyze(currentFile, CatalogPath);
       if (res == null) return;
       var hit = res.Artifacts.Where(a => ids.Contains(a.Id) && a.Action == "Keep").ToList();
@@ -579,11 +579,11 @@ namespace RuneManagerModern {
     }
     void ArtLiveResponse(string line) {
       try {
-        if (!ArtifactEngine.HasState && ArtNeedsState(line) && !string.IsNullOrWhiteSpace(currentFile) && File.Exists(currentFile)) ArtifactEngine.EnsureState(currentFile, CatalogPath);
+        if (ArtNeedsState(line) && !string.IsNullOrWhiteSpace(currentFile) && File.Exists(currentFile) && ArtifactEngine.EnsureState(currentFile, CatalogPath)) { artData = null; artLiveFlags |= 1; }
         int r = ArtifactLive.OnResponse(line);
         if ((r & 4) != 0) { r &= ~4; ShowArtifactReappraisal(); }
         if ((r & 8) != 0) { r &= ~8; var m = artPendingMistake; artPendingMistake = null; if (m != null) ShowArtifactMistakenSale(m); }
-        if (r != 0) { artLiveFlags |= r; if (artLiveTimer != null) { artLiveTimer.Stop(); artLiveTimer.Start(); } }
+        if (r != 0 || artLiveFlags != 0) { artLiveFlags |= r; if (artLiveTimer != null) { artLiveTimer.Stop(); artLiveTimer.Start(); } }
       } catch { }
     }
     // Reevaluation avec fragments de noyau : quel jet garder (meme principe que les runes).

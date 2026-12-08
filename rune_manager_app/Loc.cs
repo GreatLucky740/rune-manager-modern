@@ -108,6 +108,7 @@ namespace RuneManagerModern
 			Add("art_thr_applied", "Seuil de vente des artéfacts : {0}", "Artifact sell threshold: {0}");
 			Add("art_keep_deck", "Keep • Deck", "Keep • Deck");
 			Add("art_keep_wb", "Keep • WB", "Keep • WB");
+			Add("art_keep_deck_saved", "Gardé automatiquement : enregistré dans un deck.", "Kept automatically: saved in a deck.");
 			Add("art_keep_deck_tip", "Gardé automatiquement : porté par {0}, dans un deck.", "Kept automatically: worn by {0}, in a deck.");
 			Add("art_keep_wb_tip", "Gardé automatiquement : équipe World Boss ({0}).", "Kept automatically: World Boss team ({0}).");
 			Add("art_tip_core", "Fragments de noyau d'artéfact (10 par réévaluation)", "Artifact core fragments (10 per reappraisal)");

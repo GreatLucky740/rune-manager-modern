@@ -578,7 +578,8 @@ namespace RuneManagerModern {
     public static string ProtectionKey() {
       long h = 17; foreach (long id in RuneEngine.LiveDeckUnitIds.OrderBy(x => x)) h = h * 31 + id; h = h * 31 + 7;
       foreach (long id in WorldBossUnitIds.OrderBy(x => x)) h = h * 31 + id; h = h * 31 + 7;
-      foreach (long id in WorldBossArtifactIds.OrderBy(x => x)) h = h * 31 + id;
+      foreach (long id in WorldBossArtifactIds.OrderBy(x => x)) h = h * 31 + id; h = h * 31 + 7;
+      foreach (long id in RuneEngine.ProtectedArtifactIds.OrderBy(x => x)) h = h * 31 + id;
       return h.ToString(CultureInfo.InvariantCulture);
     }
     // Les 3 dernieres attaques World Boss du log : tous leurs monstres (20 par attaque). false si aucune attaque vue.
@@ -598,7 +599,7 @@ namespace RuneManagerModern {
     }
     public static bool ProtectionChanged() { return ProtectionKey() != protectionStamp; }
     static void ApplyProtection(ArtifactRow a) {
-      if (a.UnitId > 0 && RuneEngine.LiveDeckUnitIds.Contains(a.UnitId)) a.Protect = "deck";
+      if ((a.UnitId > 0 && RuneEngine.LiveDeckUnitIds.Contains(a.UnitId)) || RuneEngine.ProtectedArtifactIds.Contains(a.Id)) a.Protect = "deck";
       else if ((a.UnitId > 0 && WorldBossUnitIds.Contains(a.UnitId)) || WorldBossArtifactIds.Contains(a.Id)) a.Protect = "wb";
       if (a.Protect.Length > 0) a.Action = "Keep";
     }
@@ -761,7 +762,7 @@ namespace RuneManagerModern {
     static void CollectArtifacts(object o, int depth, List<Dictionary<string,object>> found) {
       if (depth > 12) return;
       var d = o as Dictionary<string,object>;
-      if (d != null) { if (ArtifactEngine.IsArtifactDict(d)) { found.Add(d); return; } foreach (var kv in d) CollectArtifacts(kv.Value, depth + 1, found); return; }
+      if (d != null) { if (ArtifactEngine.IsArtifactDict(d)) { found.Add(d); return; } foreach (var kv in d) if (!IsSoldList(kv.Key)) CollectArtifacts(kv.Value, depth + 1, found); return; }
       if (o is object[] || o is System.Collections.ArrayList) foreach (var x in ArtifactEngine.A(o)) CollectArtifacts(x, depth + 1, found);
     }
 
@@ -777,10 +778,24 @@ namespace RuneManagerModern {
             return;
           }
         }
-        File.WriteAllText(ArtifactEngine.LivePath, "#" + stamp + "\n", new UTF8Encoding(false));
+        // Nouvel export : on garde les evenements notes APRES sa creation (sinon un drop obtenu
+        // entre l'export et son rechargement serait perdu).
+        var keep = new List<string>();
+        try {
+          long exportTicks = long.Parse(stamp.Substring(stamp.LastIndexOf('|') + 1));
+          if (File.Exists(ArtifactEngine.LivePath)) {
+            var js = ArtifactEngine.Js();
+            foreach (var l in File.ReadAllLines(ArtifactEngine.LivePath, Encoding.UTF8).Skip(1)) {
+              if (l.Trim().Length == 0) continue;
+              try { var d = ArtifactEngine.D(js.DeserializeObject(l)); if (d != null && ArtifactEngine.L(ArtifactEngine.G(d, "t")) > exportTicks) { Events.Add(d); keep.Add(l); } } catch { }
+            }
+          }
+        } catch { }
+        File.WriteAllText(ArtifactEngine.LivePath, "#" + stamp + "\n" + string.Concat(keep.Select(l => l + "\n")), new UTF8Encoding(false));
       } catch { }
     }
     internal static void Record(Dictionary<string,object> ev) {
+      if (!ev.ContainsKey("t")) ev["t"] = DateTime.UtcNow.Ticks;   // heure de l'evenement (comparee a celle de l'export)
       Events.Add(ev);
       try { File.AppendAllText(ArtifactEngine.LivePath, ArtifactEngine.Js().Serialize(ev) + "\n", new UTF8Encoding(false)); } catch { }
     }
@@ -869,12 +884,14 @@ namespace RuneManagerModern {
           if (uid > 0 && ArtifactEngine.ApplyEvent(new Dictionary<string,object> { { "op", "unit" }, { "u", uid }, { "rids", rids.ToArray() } }, true)) result |= 1;
           return;
         }
-        foreach (var kv in d) if (kv.Value is Dictionary<string,object> || kv.Value is object[] || kv.Value is System.Collections.ArrayList) Walk(kv.Value, depth + 1, ref result);
+        foreach (var kv in d) if (!IsSoldList(kv.Key) && (kv.Value is Dictionary<string,object> || kv.Value is object[] || kv.Value is System.Collections.ArrayList)) Walk(kv.Value, depth + 1, ref result);
         return;
       }
       foreach (var x in ArtifactEngine.A(o)) if (x is Dictionary<string,object> || x is object[] || x is System.Collections.ArrayList) Walk(x, depth + 1, ref result);
     }
     static Dictionary<string,object> Strip(Dictionary<string,object> a) { return ArtifactEngine.Canon(a); }
+    // artifact_repurchase_list (reponse de SellArtifacts, getArtifactRepurchaseList) : artefacts VENDUS, pas a nous.
+    static bool IsSoldList(string key) { return key.IndexOf("repurchase", StringComparison.OrdinalIgnoreCase) >= 0; }
 
     // Lecture unique de l'historique du log (stats en jeu deja consultees), en arriere-plan.
     // Retourne (unit_master_id, reponse) dans l'ordre du log ; a appliquer sur le fil de l'interface.

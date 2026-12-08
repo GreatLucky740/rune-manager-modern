@@ -1,8 +1,9 @@
 {
-    "build": 76,
+    "build": 77,
     "version": "1.44",
     "url": "https://github.com/GreatLucky740/rune-manager-modern/releases/latest/download/Rune_Manager_Update.exe",
     "notes_fr": [
+        "CORRECTIF : Correctif de bug.",
         "TRADUCTION : Les textes qui restaient en français en mode anglais sont maintenant traduits, y compris l'installateur et l'outil de mise à jour.",
         "BOUTON ÉPINGLE : Le bouton pour épingler le menu est de nouveau lisible (icône au lieu du texte coupé).",
         "FERMETURE AUTO : Les pages de décision (réévaluation, meule) se ferment toutes seules dès que tu confirmes ton choix en jeu.",
@@ -10,6 +11,7 @@
         "ARTÉFACTS : L'application gère maintenant aussi les artéfacts."
     ],
     "notes_en": [
+        "FIX : Bug fix.",
         "TRANSLATION : The texts that stayed in French in English mode are now translated, including the installer and the updater.",
         "PIN BUTTON : The button that pins the menu is readable again (icon instead of clipped text).",
         "AUTO CLOSE : Decision pages (reappraisal, grindstone) close by themselves as soon as you confirm your choice in game.",

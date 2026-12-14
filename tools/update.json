@@ -1,21 +1,15 @@
 {
-    "build": 77,
-    "version": "1.44",
+    "build": 78,
+    "version": "1.45",
     "url": "https://github.com/GreatLucky740/rune-manager-modern/releases/latest/download/Rune_Manager_Update.exe",
     "notes_fr": [
-        "CORRECTIF : Correctif de bug.",
-        "TRADUCTION : Les textes qui restaient en français en mode anglais sont maintenant traduits, y compris l'installateur et l'outil de mise à jour.",
-        "BOUTON ÉPINGLE : Le bouton pour épingler le menu est de nouveau lisible (icône au lieu du texte coupé).",
-        "FERMETURE AUTO : Les pages de décision (réévaluation, meule) se ferment toutes seules dès que tu confirmes ton choix en jeu.",
-        "VENTE PAR ERREUR : La page de rune vendue par erreur se ferme quand tu la rachètes. Si tu en as vendu plusieurs, chaque rune rachetée disparaît de la liste.",
-        "ARTÉFACTS : L'application gère maintenant aussi les artéfacts."
+        "MARTEAU, COLONNE JEU : Une nouvelle colonne, en première position, indique la ligne et la colonne de chaque rune dans la grille « Power Up Selected » du jeu. Les runes non améliorées sont aussi listées à leur place.",
+        "MARTEAU, RUNES VENDUES : Une rune vendue pendant un marteau disparaît de la liste, mais sa case reste comptée comme le « SOLD » du jeu. Les autres runes gardent donc leur position.",
+        "CORRECTIF : L'appli ne se bloque plus à moitié après beaucoup d'invocations d'affilée quand la fenêtre Skill-up est ouverte."
     ],
     "notes_en": [
-        "FIX : Bug fix.",
-        "TRANSLATION : The texts that stayed in French in English mode are now translated, including the installer and the updater.",
-        "PIN BUTTON : The button that pins the menu is readable again (icon instead of clipped text).",
-        "AUTO CLOSE : Decision pages (reappraisal, grindstone) close by themselves as soon as you confirm your choice in game.",
-        "MISTAKEN SALE : The page for a rune sold by mistake closes when you buy it back. If you sold several, each rune you buy back leaves the list.",
-        "ARTIFACTS : The app now handles artifacts too."
+        "HAMMER, GAME COLUMN : A new first column shows each rune's row and column in the game's \"Power Up Selected\" grid. Runes that were not powered up are listed at their place too.",
+        "HAMMER, SOLD RUNES : A rune sold during a hammer leaves the list, but its slot still counts like the game's \"SOLD\" box, so the other runes keep their position.",
+        "FIX : The app no longer half-freezes after many summons in a row while the Skill-up window is open."
     ]
 }

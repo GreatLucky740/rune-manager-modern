@@ -454,6 +454,7 @@ namespace RuneManagerModern
 			Add("live_upgrade", "Rune {0} mise à jour en +{1}", "Rune {0} updated to +{1}");
 			Add("live_hammer", "{0} runes mises à jour avec le marteau", "{0} runes updated with the hammer");
 			Add("hammer_title", "Marteau • {0} runes", "Hammer • {0} runes");
+			Add("hammer_sold", "Vendue", "Sold");
 			Add("hammer_head", "{0} à vendre  •  {1} à power-up  •  {2} à garder", "{0} to sell  •  {1} to power up  •  {2} to keep");
 			Add("live_sold_one", "{0} rune vendue retirée", "{0} sold rune removed");
 			Add("live_sold_many", "{0} runes vendues retirées", "{0} sold runes removed");

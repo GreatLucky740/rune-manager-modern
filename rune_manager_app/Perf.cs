@@ -77,10 +77,12 @@ namespace RuneManagerModern {
 
     // ---- Latence temps reel : ecriture dans full_log.txt -> fin du traitement ----
     public static double LiveAppendedAt=-1;public static string LiveLabel="";
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern int GetGuiResources(IntPtr h,int flags);
+    public static int GuiCount(int flags){try{return GetGuiResources(Process.GetCurrentProcess().Handle,flags);}catch{return -1;}}
     public static void LiveDone(bool refreshed){
       if(!On||LiveAppendedAt<0)return;
       double ms=Now-LiveAppendedAt;LiveAppendedAt=-1;
-      Write(string.Format("  {0,8:0.0} ms  LIVE bout-en-bout {1}{2}",ms,LiveLabel,refreshed?"":" (aucun changement)"));
+      Write(string.Format("  {0,8:0.0} ms  LIVE bout-en-bout {1}{2}  USER={3} GDI={4}",ms,LiveLabel,refreshed?"":" (aucun changement)",GuiCount(1),GuiCount(0)));
       Record("LIVE bout-en-bout",ms);
     }
   }
@@ -99,7 +101,7 @@ namespace RuneManagerModern {
       Application.Idle+=once;
     }
     readonly Queue<Action> benchSteps=new Queue<Action>();
-    Timer benchTimer;string benchPending;double benchT0;bool benchWaitLive;int baseForms;
+    Timer benchTimer;string benchPending;double benchT0;bool benchWaitLive;int baseForms;readonly bool benchKeepSkill=Environment.GetEnvironmentVariable("RM_BENCH_SKILL")=="1";
     void PerfBenchStart(){
       new System.Threading.Thread(()=>{System.Threading.Thread.Sleep(240000);Perf.Write("!! bench timeout");Perf.Summary();Environment.Exit(2);}){IsBackground=true}.Start();
       string dir=AppDomain.CurrentDomain.BaseDirectory;
@@ -112,11 +114,12 @@ namespace RuneManagerModern {
         var w=new FileSystemWatcher(dir,"bench_full_log.txt"){NotifyFilter=NotifyFilters.LastWrite|NotifyFilters.Size};
         w.Changed+=(s,e)=>{try{BeginInvoke(new Action(KickLiveLog));}catch{}};w.EnableRaisingEvents=true;
       });
+      if(benchKeepSkill)benchSteps.Enqueue(()=>{InvokeOnClick(skillButton,EventArgs.Empty);baseForms=Application.OpenForms.Count;Perf.Write("bench: skill-up ouvert USER="+Perf.GuiCount(1));});
       if(Directory.Exists(fixDir))foreach(string fx in Directory.GetFiles(fixDir,"*.txt").OrderBy(x=>x)){
         string file=fx;
         benchSteps.Enqueue(()=>{Perf.LiveLabel=Path.GetFileNameWithoutExtension(file);benchWaitLive=true;benchT0=Perf.Now;Perf.LiveAppendedAt=Perf.Now;File.AppendAllText(logPath,File.ReadAllText(file));});
       }
-      benchSteps.Enqueue(()=>DumpState("apres-live"));
+      benchSteps.Enqueue(()=>{DumpState("apres-live");if(benchKeepSkill){Perf.Write("bench: fin live USER="+Perf.GuiCount(1)+" GDI="+Perf.GuiCount(0));Perf.Summary();Environment.Exit(0);}});
       Action<string,Action> act=(n,a)=>benchSteps.Enqueue(()=>{BeginInvoke(new Action(()=>{benchPending=n;benchT0=Perf.Now;a();}));});
       Func<Button,Action> click=b=>()=>{if(b!=null)InvokeOnClick(b,EventArgs.Empty);};
       act("Tri Potentiel",click(potButton));
@@ -154,9 +157,9 @@ namespace RuneManagerModern {
         foreach(Form f in Application.OpenForms.Cast<Form>().ToList())if(f!=this&&f.Visible)try{using(var bmp=new System.Drawing.Bitmap(f.ClientSize.Width,f.ClientSize.Height)){f.DrawToBitmap(bmp,new System.Drawing.Rectangle(0,0,bmp.Width,bmp.Height));bmp.Save(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"shot-"+benchShot+".png"));}}catch(Exception ex){Perf.Write("shot fail "+ex.Message);}
         benchShot=null;
       }
-      CloseBenchForms();
+      if(!benchKeepSkill)CloseBenchForms();
       if(benchPending!=null)return;
-      if(benchWaitLive){if(Perf.LiveAppendedAt>=0&&Perf.Now-benchT0<6000)return;if(Perf.LiveAppendedAt>=0){Perf.Write("  !! live sans traitement: "+Perf.LiveLabel);Perf.LiveAppendedAt=-1;}benchWaitLive=false;}
+      if(benchWaitLive){if(Perf.LiveAppendedAt>=0&&Perf.Now-benchT0<6000)return;if(benchKeepSkill&&Perf.Now-benchT0<900)return;if(Perf.LiveAppendedAt>=0){Perf.Write("  !! live sans traitement: "+Perf.LiveLabel);Perf.LiveAppendedAt=-1;}benchWaitLive=false;}
       if(Application.OpenForms.Count>baseForms)return;
       if(benchSteps.Count>0)benchSteps.Dequeue()();
     }

@@ -134,6 +134,7 @@ namespace RuneManagerModern
 			Add("arch_defense", "Défense", "Defense");
 			Add("arch_hp", "PV", "HP");
 			Add("arch_support", "Support", "Support");
+			Add("art_intangible", "Intangible", "Intangible");
 			Add("art_act_sell", "Vendre", "Sell");
 			Add("art_act_power", "Améliorer", "Power up");
 			Add("art_act_keep", "Garder", "Keep");

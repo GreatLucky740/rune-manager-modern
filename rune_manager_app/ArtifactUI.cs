@@ -57,7 +57,7 @@ namespace RuneManagerModern {
     string ArchName(string a) {
       switch ((a ?? "").ToLowerInvariant()) { case "attack": return Loc.T("arch_attack"); case "defense": return Loc.T("arch_defense"); case "hp": return Loc.T("arch_hp"); case "support": return Loc.T("arch_support"); default: return a ?? ""; }
     }
-    string KindName(string k) { return Array.IndexOf(ElementFilterBar.ElementKeys, k) > 0 ? ElementName(k) : ArchName(k); }
+    string KindName(string k) { return string.IsNullOrEmpty(k) ? Loc.T("art_intangible") : Array.IndexOf(ElementFilterBar.ElementKeys, k) > 0 ? ElementName(k) : ArchName(k); }
     string SourceName(string s) { return s == "" ? Loc.T("art_src_none") : s == "Perso" ? Loc.T("art_src_user") : s == "Jeu" ? Loc.T("art_src_game") : s == "Méta RTA" ? Loc.T("art_src_meta") : s; }
     static Color SourceColor(string s) { return s == "Perso" ? Color.FromArgb(255, 176, 60) : s == "Jeu" ? Color.FromArgb(60, 225, 130) : s == "Excel" ? Color.FromArgb(34, 211, 238) : s == "" ? Color.FromArgb(255, 90, 100) : Color.FromArgb(110, 150, 255); }
     static Color ArchColor(string a) {
@@ -430,7 +430,7 @@ namespace RuneManagerModern {
     bool ArtMatches(ArtifactRow a) {
       string t = ComboKey(artTypeCombo, ArtTypeKeys), k = ComboKey(artKindCombo, ArtKindKeys), m = ComboKey(artMainCombo, ArtMainKeys), act = ComboKey(artActionCombo, ArtActionKeys);
       if (t != null && a.Type.ToString() != t) return false;
-      if (k != null && a.Kind != k) return false;
+      if (k != null && a.Kind != k && !a.Intangible) return false;   // un intangible va a tous les elements / types
       if (m != null && a.Main != m) return false;
       if (act != null && a.Action != act) return false;
       string q = artSearch.Text.Trim();

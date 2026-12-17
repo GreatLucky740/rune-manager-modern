@@ -56,6 +56,7 @@ namespace RuneManagerModern {
 
   public sealed class ArtifactRow {
     public long Id; public int Type; public string Attribute = "", Archetype = "";
+    public bool Intangible;   // element / type "intangible" (code 98) : se pose sur tous les monstres
     public int Rank, NaturalRank, Level; public string Main = ""; public double MainValue; public bool Locked;
     public List<ArtifactSub> Subs = new List<ArtifactSub>();
     public long UnitId; public int UnitMaster; public string EquippedOn = "";
@@ -323,6 +324,7 @@ namespace RuneManagerModern {
       var a = new ArtifactRow { Id = L(G(d, "rid")), Type = I(G(d, "type")), Rank = I(G(d, "rank")), NaturalRank = I(G(d, "natural_rank")), Level = I(G(d, "level")), Locked = I(G(d, "locked")) == 1, UnitId = L(G(d, "occupied_id")) };
       int at = I(G(d, "attribute")), st = I(G(d, "unit_style"));
       a.Attribute = at > 0 && at < AttrNames.Length ? AttrNames[at] : ""; a.Archetype = st > 0 && st < StyleNames.Length ? StyleNames[st] : "";
+      a.Intangible = a.Type == 1 ? at == 98 : st == 98;
       var pri = A(G(d, "pri_effect")); if (pri.Length >= 2) { int pid = I(pri[0]); a.Main = pid == 100 ? "HP" : pid == 101 ? "ATK" : pid == 102 ? "DEF" : "?"; a.MainValue = F(pri[1]); }
       foreach (var s in A(G(d, "sec_effects"))) {
         var e = A(s); if (e.Length < 2) continue; int id = I(e[0]); ArtifactEffect ef; Effects.TryGetValue(id, out ef);
@@ -622,6 +624,7 @@ namespace RuneManagerModern {
     }
 
     public static bool Fits(ArtifactRow a, ArtifactMonster m) {
+      if (a.Intangible) return true;
       return a.Type == 1 ? a.Attribute.Length > 0 && string.Equals(a.Attribute, m.Element, StringComparison.OrdinalIgnoreCase)
                          : a.Archetype.Length > 0 && string.Equals(a.Archetype, m.Archetype, StringComparison.OrdinalIgnoreCase);
     }
@@ -736,7 +739,7 @@ namespace RuneManagerModern {
     // meilleure rarete de pierre de conversion en stock pour cet artefact et cette sous-stat (0 = aucune)
     static int StockRank(ArtifactRow a, int effect) {
       if (state == null) return 0;
-      int kind = a.Type == 1 ? Array.IndexOf(AttrNames, a.Attribute) : Array.IndexOf(StyleNames, a.Archetype);
+      int kind = a.Intangible ? 98 : a.Type == 1 ? Array.IndexOf(AttrNames, a.Attribute) : Array.IndexOf(StyleNames, a.Archetype);
       return state.Crafts.Where(c => c.Type == a.Type && c.Kind == kind && c.Effect == effect && c.Qty > 0).Select(c => c.Rank).DefaultIfEmpty(0).Max();
     }
     public static string EffectName(int id) { ArtifactEffect e; return Effects.TryGetValue(id, out e) ? e.Name : "#" + id; }

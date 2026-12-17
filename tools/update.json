@@ -1,15 +1,11 @@
 {
-    "build": 78,
-    "version": "1.45",
+    "build": 79,
+    "version": "1.46",
     "url": "https://github.com/GreatLucky740/rune-manager-modern/releases/latest/download/Rune_Manager_Update.exe",
     "notes_fr": [
-        "MARTEAU, COLONNE JEU : Une nouvelle colonne, en première position, indique la ligne et la colonne de chaque rune dans la grille « Power Up Selected » du jeu. Les runes non améliorées sont aussi listées à leur place.",
-        "MARTEAU, RUNES VENDUES : Une rune vendue pendant un marteau disparaît de la liste, mais sa case reste comptée comme le « SOLD » du jeu. Les autres runes gardent donc leur position.",
-        "CORRECTIF : L'appli ne se bloque plus à moitié après beaucoup d'invocations d'affilée quand la fenêtre Skill-up est ouverte."
+        "ARTÉFACTS INTANGIBLES : Les artéfacts intangibles (élément et type) sont maintenant calculés. Ils vont sur tous les monstres et reçoivent un meilleur monstre, un score et un conseil Keep / Sell comme les autres."
     ],
     "notes_en": [
-        "HAMMER, GAME COLUMN : A new first column shows each rune's row and column in the game's \"Power Up Selected\" grid. Runes that were not powered up are listed at their place too.",
-        "HAMMER, SOLD RUNES : A rune sold during a hammer leaves the list, but its slot still counts like the game's \"SOLD\" box, so the other runes keep their position.",
-        "FIX : The app no longer half-freezes after many summons in a row while the Skill-up window is open."
+        "INTANGIBLE ARTIFACTS : Intangible artifacts (element and type) are now calculated. They fit every monster and get a best monster, a score and a Keep / Sell advice like the others."
     ]
 }

@@ -1253,7 +1253,16 @@ var stock=id>0?Stocks.FirstOrDefault(x=>x.Id==id):null;if(stock==null&&id==0)sto
       RuneRow copy=CopyRune(r);
       copy.Subs[idx]=new SubStat{Stat=target,Value=value,Grind=0,Gemmed=true};
       copy.LockGem=true;
-      return ShownGemPotential(copy,p)+0.0000001<ShownGemPotential(baseline,p);
+      if(ShownGemPotential(copy,p)+0.0000001<ShownGemPotential(baseline,p))return true;
+      // Potentiel complet (meilleure gemme encore possible comptee) : apres une gemme, le jeu ne
+      // laisse regemmer que cette sous-stat. Une gemme qui ferme une meilleure option (ex. Res 5->9
+      // alors que le potentiel comptait Spd 5->10) fait baisser le score : on ne la conseille pas.
+      if(r.Level>=12&&!r.LockGem){
+        RuneRow now=CopyRune(r);now.LockGem=false;
+        RuneRow after=CopyRune(r);after.Subs[idx]=new SubStat{Stat=target,Value=value,Grind=0,Gemmed=true};after.LockGem=false;
+        if(ShownGemPotential(after,p)+0.0005<ShownGemPotential(now,p))return true;
+      }
+      return false;
     }
     static double ShownGemPotential(RuneRow r,Preset p){
       double raw=Score(r,p);

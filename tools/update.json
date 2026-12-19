@@ -1,11 +1,13 @@
 {
-    "build": 79,
+    "build": 80,
     "version": "1.46",
     "url": "https://github.com/GreatLucky740/rune-manager-modern/releases/latest/download/Rune_Manager_Update.exe",
     "notes_fr": [
+        "CORRECTIF : Correctif de bug.",
         "ARTÉFACTS INTANGIBLES : Les artéfacts intangibles (élément et type) sont maintenant calculés. Ils vont sur tous les monstres et reçoivent un meilleur monstre, un score et un conseil Keep / Sell comme les autres."
     ],
     "notes_en": [
+        "FIX : Bug fix.",
         "INTANGIBLE ARTIFACTS : Intangible artifacts (element and type) are now calculated. They fit every monster and get a best monster, a score and a Keep / Sell advice like the others."
     ]
 }
